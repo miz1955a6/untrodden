@@ -25,6 +25,7 @@ const result: WalkResult = {
   percentBefore: null,
   percentAfter: null,
   firstNamedStreets: [],
+  newCells: [],
 };
 
 describe('散歩の状態遷移', () => {

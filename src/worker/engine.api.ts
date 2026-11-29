@@ -109,6 +109,8 @@ export interface WalkResult {
   firstNamedStreets: string[];
   /** 超えた節目(5 の倍数) */
   milestone?: number;
+  /** この散歩で初めて制覇したマスの ID(F-10)。近所のタイルが揃うまでは空 */
+  newCells: string[];
 }
 
 export interface ImportResult {
@@ -133,6 +135,8 @@ export interface Stats {
   /** 近所の外 */
   outside: { walkedSegments: number; walkedLengthM: number };
   newSegmentsThisWeek: number;
+  /** 近所のマスの制覇(F-10)。近所のタイルが揃うまでは null */
+  cells: { conquered: number; total: number } | null;
 }
 
 export interface Route {

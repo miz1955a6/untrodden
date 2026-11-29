@@ -123,6 +123,9 @@ export function ResultScreen() {
             {reveal.done && result.milestone !== undefined && (
               <p className={styles.milestone}>{result.milestone}% 達成</p>
             )}
+            {reveal.done && result.newCells.length > 0 && (
+              <p className={styles.milestone}>マスを制覇 +{result.newCells.length}</p>
+            )}
             <h2>新しく塗った区間</h2>
             <div className={styles.bigNumber} style={{ fontSize: smallGain ? 48 : 34 }}>
               +{count}

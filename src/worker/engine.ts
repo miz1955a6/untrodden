@@ -24,6 +24,7 @@ import {
   percentOf,
   startOfWeek,
 } from '../core/stats/stats';
+import { cellStates, cellTotals, newlyConquered } from '../core/stats/cells';
 import type { Bounds } from '../core/tiles/tiles';
 import {
   expandBounds,
@@ -728,6 +729,10 @@ export class Engine implements EngineApi {
         walkId,
       ),
       ...(milestone !== undefined ? { milestone } : {}),
+      newCells:
+        this.settings.home && this.neighborhoodReady()
+          ? newlyConquered(this.segments(), this.progressOf, walkId)
+          : [],
     };
   }
 
@@ -1267,6 +1272,9 @@ export class Engine implements EngineApi {
       totalLengthM: t.totalLengthM,
       outside: outsideTotals(segments, this.progressOf),
       newSegmentsThisWeek: newSegmentsSince(this.allProgress(), startOfWeek(this.now())),
+      cells: this.neighborhoodReady()
+        ? cellTotals(cellStates(this.segments(), this.progressOf))
+        : null,
     };
   }
 

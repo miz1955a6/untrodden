@@ -11,6 +11,7 @@ export const COLORS = {
   routeDark: '#8AB4F8',
   boundary: '#7A7F85',
   me: '#1A73E8',
+  cell: '#F2B705',
 };
 
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
@@ -29,6 +30,7 @@ export function addPaintLayers(map: MlMap, dark = false): void {
   map.addSource('me-accuracy', { type: 'geojson', data: EMPTY });
   map.addSource('outside', { type: 'geojson', data: EMPTY });
   map.addSource('route', { type: 'geojson', data: EMPTY });
+  map.addSource('cells', { type: 'geojson', data: EMPTY, promoteId: 'id' });
 
   map.addLayer({
     id: 'outside',
@@ -47,6 +49,44 @@ export function addPaintLayers(map: MlMap, dark = false): void {
       'line-width': width(1, 1.5, 2),
       'line-dasharray': [3, 2],
     },
+  });
+  // 区画の制覇(F-10)。pending は結果の演出で塗り終わるまで隠すマス、fresh は今日制覇したマス
+  const conquered = ['boolean', ['get', 'conquered'], false];
+  map.addLayer({
+    id: 'cells-fill',
+    type: 'fill',
+    source: 'cells',
+    paint: {
+      'fill-color': COLORS.cell,
+      'fill-opacity': [
+        'case',
+        state('pending'),
+        0,
+        state('fresh'),
+        0.4,
+        conquered,
+        0.18,
+        0,
+      ] as unknown as number,
+    },
+  });
+  map.addLayer({
+    id: 'cells-conquered',
+    type: 'line',
+    source: 'cells',
+    filter: conquered as never,
+    paint: {
+      'line-color': COLORS.cell,
+      'line-width': ['case', state('fresh'), 3, 1.5] as unknown as number,
+      'line-opacity': ['case', state('pending'), 0, 0.9] as unknown as number,
+    },
+  });
+  map.addLayer({
+    id: 'cells-near',
+    type: 'line',
+    source: 'cells',
+    filter: ['boolean', ['get', 'near'], false] as never,
+    paint: { 'line-color': COLORS.cell, 'line-width': 1.5, 'line-dasharray': [2, 2] },
   });
   map.addLayer({
     id: 'unwalked',
