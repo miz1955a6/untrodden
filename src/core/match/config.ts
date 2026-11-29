@@ -70,7 +70,7 @@ export const DEFAULT_MATCH_CONFIG: Readonly<MatchConfig> = Object.freeze({
   passThreshold: 0.5,
 });
 
-/** 塗りの前提を表す文字列(areas.progressKey)。どれかが変われば塗り直す */
-export function progressKey(fetchedAt: number, walkedThreshold: number): string {
-  return `f${fetchedAt}:m${MATCH_VERSION}:t${walkedThreshold}`;
+/** 塗りの前提を表す文字列(settings.progressKey)。どれかが変われば塗り直す */
+export function progressKey(roadsRevision: number, walkedThreshold: number): string {
+  return `r${roadsRevision}:m${MATCH_VERSION}:t${walkedThreshold}`;
 }

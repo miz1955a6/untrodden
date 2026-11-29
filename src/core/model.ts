@@ -46,24 +46,27 @@ export interface Settings {
   walkedThreshold: number;
   schemaVersion: number;
   lastExportedAt?: number;
+  /** 区間の ID や形が変わるたびに +1(派生値。書き出さない) */
+  roadsRevision: number;
+  /** 塗りの前提(roadsRevision・matchVersion・しきい値)。食い違えば塗り直す(派生値。書き出さない) */
+  progressKey: string;
 }
 
-export interface Area {
+/** 道路データを取得する単位。縮尺 15 のタイル(機能設計書 F-01) */
+export interface Tile {
+  /** `15/${x}/${y}` */
   id: string;
-  center: LngLat;
-  radiusM: number;
-  fetchedAt: number;
-  /** 塗りの前提(fetchedAt・matchVersion・しきい値)。食い違えば塗り直す */
-  progressKey: string;
+  /** wanted = 要るがまだ取れていない */
+  status: 'wanted' | 'ready';
+  fetchedAt?: number;
+  lastTriedAt?: number;
+  /** このタイルの応答に含まれた区間の数 */
   segmentCount: number;
-  /** 踏破率の分母 */
-  totalLengthM: number;
 }
 
 export interface Segment {
-  /** `${wayId}:${fromNodeId}-${toNodeId}`(重複時は末尾に #2, #3) */
+  /** `${wayId}:${fromNodeId}-${toNodeId}`(重複時は末尾に #2, #3)。どのタイルから取っても同じ */
   id: string;
-  areaId: string;
   wayId: number;
   fromNodeId: number;
   toNodeId: number;
@@ -71,7 +74,7 @@ export interface Segment {
   lengthM: number;
   highway: string;
   name?: string;
-  /** 中点が近所の円の内側 */
+  /** 中点が近所の円の内側(自宅や半径を変えたら求め直す) */
   inRange: boolean;
   /** 孤立した切れ端 */
   excluded: boolean;
