@@ -34,7 +34,7 @@ Node.js は `.nvmrc` の版(22)を使います。
 
 ## 開発の決まり
 
-ブランチ名やコミットの決まりは [CONTRIBUTING.md](CONTRIBUTING.md) にあります。
+ブランチ名やコミットの決まりは [CONTRIBUTING.md](CONTRIBUTING.md)、CI とテストの仕組みは [docs/quality.md](docs/quality.md) にあります。
 
 ## 公開
 
