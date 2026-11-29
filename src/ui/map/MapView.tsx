@@ -4,6 +4,7 @@ import { Map as MapLibreMap, Popup, setWorkerUrl } from 'maplibre-gl';
 // MapLibre の描画用 Worker。既定では同じフォルダから探すため、Vite に配置させた URL を渡す
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { MapMouseEvent, Map as MlMap, StyleSpecification } from 'maplibre-gl';
+import type { LngLat } from '../../core/geo/haversine';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ROADS_ATTRIBUTION } from '../../config/map';
 import { useDb, useSessionState } from '../session';
@@ -22,6 +23,7 @@ import {
 import { cellInfo, readCells } from './cells';
 import { darkStyle } from './darkStyle';
 import { addPaintLayers } from './layers';
+import { closeMapPopup, registerPopupCloser } from './popup';
 import { segmentInfo } from './segmentInfo';
 import styles from './MapView.module.css';
 import { loadBaseStyle } from './style';
@@ -31,6 +33,11 @@ setWorkerUrl(maplibreWorkerUrl);
 const NO_IDS: string[] = [];
 /** 経路に寄せるときの余白(上の踏破率カードと下のボタンを避ける) */
 const GUIDE_PADDING = { top: 200, bottom: 200, left: 48, right: 72 };
+/** 経路に寄せるとき、現在地の周りに必ず入れる範囲。未踏の道の上に立っていて経路がほぼ 0m でも寄りすぎない */
+const GUIDE_MIN_RADIUS_M = 120;
+/** 経路に寄せるときの一番近い縮尺(マス 1 つが画面に収まるくらい) */
+const GUIDE_MAX_ZOOM = 17;
+
 /** 自宅が未設定のときに開く場所(縮尺を引いた日本全体) */
 const FIRST_VIEW = { center: [137.5, 37.5] as [number, number], zoom: 4 };
 
@@ -117,11 +124,19 @@ export function MapView({ onMap }: { onMap: (map: MlMap | null) => void }) {
   useEffect(() => {
     if (!map) return;
     let popup: Popup | null = null;
+    /** タップのたびに増える。前のタップの読み込みが後から終わっても吹き出しを出さない */
+    let clicks = 0;
+    const close = () => {
+      clicks++;
+      popup?.remove();
+      popup = null;
+    };
+    registerPopupCloser(close);
     const onClick = async (e: MapMouseEvent) => {
       if (phaseRef.current !== 'home' && phaseRef.current !== 'result') return;
       const f = map.queryRenderedFeatures(e.point, { layers: ['segments-hit'] })[0];
-      popup?.remove();
-      popup = null;
+      close();
+      const mine = clicks;
       let info: HTMLElement | null = null;
       if (f && typeof f.id === 'string') {
         info = await segmentInfo(db, f.id);
@@ -137,19 +152,31 @@ export function MapView({ onMap }: { onMap: (map: MlMap | null) => void }) {
           });
         }
       }
-      if (!info) return;
+      if (!info || mine !== clicks) return;
       popup = new Popup({ closeButton: false, maxWidth: '240px', className: styles.popup })
         .setLngLat(e.lngLat)
         .setDOMContent(info)
         .addTo(map);
     };
     const handler = (e: MapMouseEvent) => void onClick(e);
+    // ボタン(現在地・近所全体・未踏へ・履歴の詳細など)で地図を動かしたら閉じる。指で動かしたときは残す
+    const onMoveStart = (e: { originalEvent?: unknown }) => {
+      if (!e.originalEvent) close();
+    };
     map.on('click', handler);
+    map.on('movestart', onMoveStart);
     return () => {
       map.off('click', handler);
-      popup?.remove();
+      map.off('movestart', onMoveStart);
+      close();
+      registerPopupCloser(null);
     };
   }, [map, db]);
+
+  // 画面が変わったら(記録の開始、結果の画面、地図に戻る)吹き出しを閉じる
+  useEffect(() => {
+    closeMapPopup();
+  }, [phase]);
 
   // 近所の円と、近所の外の覆い。自宅が決まったら近所が収まる縮尺へ
   const fitted = useRef(false);
@@ -248,12 +275,23 @@ export function MapView({ onMap }: { onMap: (map: MlMap | null) => void }) {
     setSource(map, 'route', guide ? routeLine(guide.route.coords) : EMPTY);
   }, [map, guide, styleVersion]);
 
-  // 新しい経路を出したら、現在地と経路が収まるように寄せる
+  // 新しい経路を出したら、現在地・経路・行き先の区間が収まるように寄せる
   useEffect(() => {
     if (!map || !guide) return;
-    const b = boundsOf(guide.route.coords);
-    if (b) map.fitBounds(b, { padding: GUIDE_PADDING, maxZoom: 18 });
-  }, [map, guide]);
+    let cancelled = false;
+    void db.segments
+      .get(guide.route.targetSegmentId)
+      .catch(() => undefined)
+      .then((target) => {
+        if (cancelled) return;
+        const around = circleBounds(guide.from, GUIDE_MIN_RADIUS_M) as LngLat[];
+        const b = boundsOf([...guide.route.coords, ...(target?.coords ?? []), ...around]);
+        if (b) map.fitBounds(b, { padding: GUIDE_PADDING, maxZoom: GUIDE_MAX_ZOOM });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [map, db, guide]);
 
   return <div ref={container} className={styles.map} data-testid="map" />;
 }

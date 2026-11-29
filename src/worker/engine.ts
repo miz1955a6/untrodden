@@ -11,6 +11,7 @@ import type { Segment, SegmentProgress, Settings, Tile, TrackPoint, Walk } from 
 import { paintWalk } from '../core/coverage/paint';
 import type { PaintResult } from '../core/coverage/paint';
 import { walkPasses } from '../core/coverage/walkPasses';
+import { walkSourceHash } from '../core/gpx/write';
 import { classifyNeighborhood } from '../core/road/neighborhood';
 import type { OverpassResponse, RoadSegment } from '../core/road/split';
 import { splitWays } from '../core/road/split';
@@ -1106,11 +1107,13 @@ export class Engine implements EngineApi {
         }
       }
 
-      const hashes = new Set(
-        [...this.walks.values()]
-          .filter((w) => !w.deletedAt && w.sourceHash)
-          .map((w) => w.sourceHash),
-      );
+      // 取り込み済みの指紋。GPX の指紋と、書き出した GPX を取り込み直したときに使う散歩の UUID
+      const hashes = new Set<string>();
+      for (const w of this.walks.values()) {
+        if (w.deletedAt) continue;
+        if (w.sourceHash) hashes.add(w.sourceHash);
+        hashes.add(walkSourceHash(w.id));
+      }
       for (const it of items) {
         const existing = it.id ? this.walks.get(it.id) : undefined;
         if (existing) {
@@ -1161,7 +1164,10 @@ export class Engine implements EngineApi {
         this.walks.set(id, walk);
         walkPuts.push(walk);
         pointPuts.push(...pts);
-        if (walk.sourceHash && !walk.deletedAt) hashes.add(walk.sourceHash);
+        if (!walk.deletedAt) {
+          if (walk.sourceHash) hashes.add(walk.sourceHash);
+          hashes.add(walkSourceHash(walk.id));
+        }
         if (!walk.deletedAt) {
           addedIds.push(id);
           if (walk.startedAt <= latestDone) needFull = true;

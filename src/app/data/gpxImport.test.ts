@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Walk } from '../../core/model';
 import type { GpxTrack } from '../../infra/gpx/parse';
 import { alongFirstStreet } from '../../worker/testing/world';
-import { overlapping, sourceHashOf, toCandidate } from './gpxImport';
+import { alreadyImported, overlapping, sourceHashOf, toCandidate } from './gpxImport';
 
 const T0 = Date.UTC(2026, 0, 2, 3, 0, 0);
 const track = (): GpxTrack => {
@@ -40,6 +40,25 @@ describe('GPX の軌跡を取り込む形にする', () => {
     const one = toCandidate({ name: 'b', segments: [[{ lngLat: [0, 0], t: 1 }]] }, 'f');
     expect(one.walk).toBeNull();
     expect(one.reason).toMatch(/少なすぎる/);
+  });
+
+  it('このアプリが書き出した GPX は、指紋の代わりに元の散歩の UUID を使う', () => {
+    const c = toCandidate({ ...track(), walkId: 'w-1' }, 'x');
+    expect(c.walk!.sourceHash).toBe('walk:w-1');
+  });
+
+  it('取り込み済みの散歩を見つける(同じ GPX、書き出した元の散歩。削除したものは除く)', () => {
+    const gpxC = toCandidate(track(), 'x');
+    const exported = toCandidate({ ...track(), walkId: 'w-1' }, 'x');
+    const w = (id: string, sourceHash?: string, deletedAt?: number) =>
+      ({ id, sourceHash, deletedAt }) as Walk;
+    expect(alreadyImported(gpxC, [w('a', gpxC.walk!.sourceHash)])?.id).toBe('a');
+    expect(alreadyImported(gpxC, [w('a', gpxC.walk!.sourceHash, 1)])).toBeNull();
+    expect(alreadyImported(exported, [w('w-1')])?.id).toBe('w-1');
+    expect(alreadyImported(exported, [w('w-1', undefined, 1)])).toBeNull();
+    // 書き出した GPX を取り込んだ散歩も、もう一度は取り込まない
+    expect(alreadyImported(exported, [w('b', 'walk:w-1')])?.id).toBe('b');
+    expect(alreadyImported(gpxC, [w('w-1')])).toBeNull();
   });
 
   it('時間が重なる散歩を見つける(削除したものは除く)', () => {

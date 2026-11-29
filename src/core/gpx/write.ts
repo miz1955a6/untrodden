@@ -4,6 +4,15 @@ import type { TrackPoint, Walk } from '../model';
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/** 書き出した GPX に散歩の UUID を入れる拡張の名前空間 */
+export const GPX_NS = 'https://miz1955a6.github.io/untrodden/gpx/1';
+
+/**
+ * 散歩の UUID から作る指紋。書き出した GPX をこのアプリに取り込み直したとき、
+ * 元の散歩(アプリで記録したもの、GPX から取り込んだもの)と同じものだと分かるようにする
+ */
+export const walkSourceHash = (walkId: string) => `walk:${walkId}`;
+
 const iso = (t: number) => new Date(t).toISOString();
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -37,6 +46,7 @@ export function walkToGpx(walk: Walk, points: readonly TrackPoint[]): string {
     `  <metadata><time>${iso(walk.startedAt)}</time></metadata>`,
     '  <trk>',
     `    <name>${esc(name)}</name>`,
+    `    <extensions><walk xmlns="${GPX_NS}" id="${esc(walk.id)}"/></extensions>`,
     ...segs,
     '  </trk>',
     '</gpx>',

@@ -566,6 +566,22 @@ describe('履歴と読み込み', () => {
     expect(await db.walks.count()).toBe(1);
   });
 
+  it('I-08 書き出した GPX を取り込み直しても重複しない(削除した散歩なら取り込める)', async () => {
+    const { e, db } = await setup();
+    await withRoads(e);
+    const points = alongFirstStreet({ t0: START });
+    const { walkId } = await record(e, points);
+    const again = gpx(points, `walk:${walkId}`);
+    expect(await e.importWalks([again], 'add')).toMatchObject({ added: 0, skipped: 1 });
+    expect(await db.walks.count()).toBe(1);
+
+    await e.deleteWalk(walkId);
+    expect(await e.importWalks([again], 'add')).toMatchObject({ added: 1, skipped: 0 });
+    // 取り込んだものを書き出して、もう一度取り込んでも増えない
+    expect(await e.importWalks([again], 'add')).toMatchObject({ added: 0, skipped: 1 });
+    expect((await db.walks.toArray()).filter((w) => !w.deletedAt)).toHaveLength(1);
+  });
+
   it('I-13 既存の散歩より古い GPX を取り込むと、古い順に再計算した結果と一致する', async () => {
     const older = alongFirstStreet({ t0: START });
     const newer = alongFirstStreet({ t0: START + DAY });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TrackPoint, Walk } from '../model';
-import { gpxFileName, walkToGpx } from './write';
+import { GPX_NS, gpxFileName, walkSourceHash, walkToGpx } from './write';
 
 const walk: Walk = {
   id: 'w1',
@@ -41,6 +41,13 @@ describe('GPX の書き出し', () => {
     const gpx = walkToGpx({ ...walk, gpxName: 'A & B <朝>' }, []);
     expect(gpx).toContain('<name>A &amp; B &lt;朝&gt;</name>');
     expect(gpx).not.toContain('<trkseg>');
+  });
+
+  it('散歩の UUID を拡張に入れる(取り込み直したときに同じ散歩だと分かるように)', () => {
+    const gpx = walkToGpx({ ...walk, id: 'a"b' }, [pt(0, 0, 0.001)]);
+    expect(gpx).toContain(`<extensions><walk xmlns="${GPX_NS}" id="a&quot;b"/></extensions>`);
+    expect(gpx.indexOf('<extensions>')).toBeLessThan(gpx.indexOf('<trkseg>'));
+    expect(walkSourceHash('w1')).toBe('walk:w1');
   });
 
   it('ファイル名は端末の時刻の日付と時分', () => {

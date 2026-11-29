@@ -1,7 +1,7 @@
 // GPX 取り込みプレビュー(S-05)。地図に軌跡を重ね、取り込むものを選ぶ
 import { useEffect, useState } from 'react';
 import type { GpxCandidate } from '../../app/data/gpxImport';
-import { overlapping } from '../../app/data/gpxImport';
+import { alreadyImported, overlapping } from '../../app/data/gpxImport';
 import type { Walk } from '../../core/model';
 import { boundsOf, EMPTY, setSource, trackLines } from '../map/geojson';
 import { useMap } from '../map/MapContext';
@@ -54,9 +54,13 @@ export function GpxImportPanel({
   const toggle = (i: number) =>
     setChosen((c) => (c.includes(i) ? c.filter((x) => x !== i) : [...c, i]));
 
+  /** 取り込み済みの軌跡(同じ GPX か、このアプリが書き出した散歩)は選べなくする */
+  const done = candidates.map((c) => alreadyImported(c, walks));
+  const picked = chosen.filter((i) => !done[i]);
+
   const run = async () => {
     setBusy(true);
-    const items = chosen.map((i) => candidates[i]!.walk!);
+    const items = picked.map((i) => candidates[i]!.walk!);
     const res = await session.importWalks(items, 'add');
     setBusy(false);
     if (!res) return;
@@ -73,14 +77,15 @@ export function GpxImportPanel({
       <h2 id="gpx-title">GPX を取り込む</h2>
       <ul className={`${styles.list} ${styles.scroll}`}>
         {candidates.map((c, i) => {
-          const dup = overlapping(c, walks);
+          const same = done[i];
+          const dup = same ? null : overlapping(c, walks);
           return (
             <li key={i} className={styles.settingRow}>
               <label className={styles.check}>
                 <input
                   type="checkbox"
-                  checked={chosen.includes(i)}
-                  disabled={!c.walk}
+                  checked={picked.includes(i)}
+                  disabled={!c.walk || same !== null}
                   onChange={() => toggle(i)}
                 />
                 <span>
@@ -90,6 +95,11 @@ export function GpxImportPanel({
                       ? `${when(c.startedAt!)}・${formatKm(c.distanceM)}・${c.pointCount} 点`
                       : c.reason}
                   </div>
+                  {c.walk && same && (
+                    <div className={styles.sub}>
+                      取り込み済みです({when(same.startedAt)} の散歩)
+                    </div>
+                  )}
                   {c.walk && dup && (
                     <Banner tone="warn">
                       同じ時間の散歩があります({when(dup.startedAt)}
@@ -109,7 +119,7 @@ export function GpxImportPanel({
         <button
           type="button"
           className={styles.primary}
-          disabled={busy || chosen.length === 0}
+          disabled={busy || picked.length === 0}
           onClick={() => void run()}
         >
           取り込む

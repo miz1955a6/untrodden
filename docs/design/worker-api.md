@@ -100,7 +100,7 @@ interface AddTilesResult {
 interface ImportResult {
   added: number;
   missingTiles: TileId[]; // 取り込んだ軌跡が通る、まだ取っていないタイル
-  skipped: number; // UUID または sourceHash が重複
+  skipped: number; // UUID または sourceHash が重複(sourceHash `walk:<UUID>` は手元の散歩の UUID とも照合する)
   recomputed: boolean; // 既存より古い散歩を含み、全体を塗り直した
   result?: WalkResult; // 1 件だけ加えたとき(S-03 用)
 }

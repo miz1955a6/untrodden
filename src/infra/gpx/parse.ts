@@ -1,5 +1,6 @@
 // GPX の文字列を軌跡に分ける(F-05)。trk ごとに 1 つ、trkseg ごとに区切る。座標と時刻だけを読む
 import type { LngLat } from '../../core/geo/haversine';
+import { GPX_NS } from '../../core/gpx/write';
 
 export interface GpxPoint {
   lngLat: LngLat;
@@ -9,6 +10,8 @@ export interface GpxPoint {
 
 export interface GpxTrack {
   name: string | null;
+  /** このアプリが書き出した GPX なら元の散歩の UUID。他のアプリの GPX には無い */
+  walkId?: string;
   segments: GpxPoint[][];
 }
 
@@ -49,10 +52,11 @@ export function parseGpx(text: string, parser: Parser = new globalThis.DOMParser
   const tracks: GpxTrack[] = [];
   for (const trk of byTag(doc, 'trk')) {
     const name = byTag(trk, 'name')[0]?.textContent?.trim() || null;
+    const walkId = trk.getElementsByTagNameNS(GPX_NS, 'walk')[0]?.getAttribute('id') || null;
     const segments = byTag(trk, 'trkseg')
       .map((seg) => byTag(seg, 'trkpt').flatMap((p) => readPoint(p) ?? []))
       .filter((s) => s.length > 0);
-    if (segments.length > 0) tracks.push({ name, segments });
+    if (segments.length > 0) tracks.push({ name, ...(walkId ? { walkId } : {}), segments });
   }
   return tracks;
 }
