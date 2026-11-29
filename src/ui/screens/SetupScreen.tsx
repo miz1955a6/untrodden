@@ -206,6 +206,8 @@ function FetchStep() {
       {!finished && (
         <p role="status">
           近所の道路データを取得しています {roads.done} / {roads.requested}
+          {home !== null &&
+            '。混んでいると時間がかかります。先にはじめても、残りは裏で取り続けます。'}
         </p>
       )}
       {finished && (
@@ -229,7 +231,8 @@ function FetchStep() {
         <button
           type="button"
           className={styles.primary}
-          disabled={!finished}
+          // 自宅が決まれば取得の途中でも始められる。残りは S-01 で進捗を出しながら取り続ける
+          disabled={home === null}
           onClick={() => session.completeSetup()}
         >
           はじめる
