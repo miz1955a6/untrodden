@@ -5,7 +5,7 @@ import { EMPTY, meAccuracy, mePoint, setSource } from '../map/geojson';
 import { useMap } from '../map/MapContext';
 import { Banner } from '../parts/Banner';
 import { useDb, useSession, useSessionState } from '../session';
-import { formatKm, formatPercent } from '../format';
+import { formatDistance, formatKm, formatPercent } from '../format';
 import { HistorySheet } from './HistorySheet';
 import { SettingsSheet } from './SettingsSheet';
 import { isStandalone } from '../standalone';
@@ -61,6 +61,8 @@ export function HomeScreen() {
   const stats = useSessionState((s) => s.stats);
   const home = useSessionState((s) => s.home);
   const roads = useSessionState((s) => s.roads);
+  const guide = useSessionState((s) => s.guide);
+  const [searching, setSearching] = useState(false);
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState<'history' | 'settings' | 'pickHome' | null>(null);
   const [installHint, setInstallHint] = useState(
@@ -84,6 +86,15 @@ export function HomeScreen() {
     } catch {
       if (map) setSource(map, 'me', EMPTY);
       session.toast('現在地を取れませんでした');
+    }
+  };
+
+  const toUnwalked = async () => {
+    setSearching(true);
+    try {
+      await session.guideToUnwalked();
+    } finally {
+      setSearching(false);
     }
   };
 
@@ -176,6 +187,11 @@ export function HomeScreen() {
             </ul>
           )}
         </button>
+        {guide && (
+          <Banner tone="info" action={{ label: '消す', onClick: () => session.clearGuide() }}>
+            最寄りの未踏まで {formatDistance(guide.route.lengthM)}
+          </Banner>
+        )}
         {roads.busy && (
           <Banner tone="info">
             道路データを取得中 {roads.done} / {roads.requested}
@@ -223,6 +239,15 @@ export function HomeScreen() {
           </button>
           <button type="button" className={styles.round} aria-label="近所全体" onClick={toAll}>
             ⤢
+          </button>
+          <button
+            type="button"
+            className={styles.roundLabel}
+            aria-label="最寄りの未踏へ"
+            disabled={searching}
+            onClick={() => void toUnwalked()}
+          >
+            {searching ? '…' : '未踏へ'}
           </button>
         </div>
         <div className={styles.row}>

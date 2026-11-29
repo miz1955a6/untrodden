@@ -5,7 +5,14 @@ import type { Fix, LocationError, LocationSource } from '../infra/location/types
 import type { WakeLockPort } from '../infra/wakeLock';
 import { Engine } from '../worker/engine';
 import type { PointIn } from '../worker/engine.api';
-import { alongFirstStreet, baseWorld, CENTER, tileData } from '../worker/testing/world';
+import type { LngLat } from '../core/geo/haversine';
+import {
+  alongFirstStreet,
+  alongSecondStreet,
+  baseWorld,
+  CENTER,
+  tileData,
+} from '../worker/testing/world';
 import type { QuotaStore } from './roads/roadFetcher';
 import { toCandidate } from './data/gpxImport';
 import { Session } from './session';
@@ -42,7 +49,13 @@ function memoryQuota(): QuotaStore {
 const toFix = (p: PointIn): Fix => ({ lngLat: p.lngLat, accuracyM: p.accuracyM ?? 8, t: p.t });
 
 async function setup(
-  opt: { fail?: (id: string) => boolean; wakeLockOk?: boolean; dbName?: string } = {},
+  opt: {
+    fail?: (id: string) => boolean;
+    wakeLockOk?: boolean;
+    dbName?: string;
+    /** 現在地として返す位置('fail' なら取れない) */
+    at?: () => LngLat | 'fail';
+  } = {},
 ) {
   const db = createDb(opt.dbName ?? `session-${++n}`);
   const engine = new Engine(db);
@@ -59,7 +72,11 @@ async function setup(
       if (opt.fail?.(id)) throw new Error('offline');
       return tileData(baseWorld(), id).osm;
     },
-    locate: async () => ({ lngLat: CENTER, accuracyM: 10, t: now }),
+    locate: async () => {
+      const at = opt.at?.() ?? CENTER;
+      if (at === 'fail') throw new Error('denied');
+      return { lngLat: at, accuracyM: 10, t: now };
+    },
     quota: memoryQuota(),
     storage: {
       usage: async () => 42,
@@ -403,5 +420,64 @@ describe('結果の演出', () => {
     expect(s.session.state.hold).toEqual(['101:1-2']);
     s.session.closeResult();
     expect(s.session.state.hold).toBeNull();
+  });
+});
+
+describe('最寄りの未踏への案内(F-08)', () => {
+  const WEST: LngLat = [0.0035, 0.0055];
+
+  it('経路を出し、歩いて着いたら消して知らせる', async () => {
+    const s = await ready({ at: () => WEST });
+    await s.session.start();
+    await s.feed(alongFirstStreet());
+    await s.session.finish();
+    s.session.closeResult();
+
+    await s.session.guideToUnwalked();
+    const guide = s.session.state.guide!;
+    expect(guide.from).toEqual(WEST);
+    expect(guide.route.targetSegmentId).toMatch(/^102:/);
+    expect(guide.route.lengthM).toBeGreaterThan(0);
+
+    // 記録中も経路は残り、未踏の区間に着いたら消える
+    await s.session.start();
+    expect(s.session.state.guide).toBe(guide);
+    await s.feed(alongSecondStreet({ t0: 86_400_000 }));
+    expect(s.session.state.guide).toBeNull();
+    expect(s.session.state.toast!.text).toMatch(/^未踏の道に着きました/);
+  });
+
+  it('「消す」と散歩の終了で消える', async () => {
+    const s = await ready();
+    await s.session.guideToUnwalked();
+    expect(s.session.state.guide).not.toBeNull();
+    s.session.clearGuide();
+    expect(s.session.state.guide).toBeNull();
+
+    await s.session.guideToUnwalked();
+    await s.session.start();
+    await s.feed(alongFirstStreet().slice(0, 3));
+    await s.session.finish();
+    expect(s.session.state.guide).toBeNull();
+  });
+
+  it('近くに未踏が無い・道路データが無い・現在地が取れないときは知らせる', async () => {
+    let at: LngLat | 'fail' = WEST;
+    const s = await ready({ at: () => at });
+    await s.session.start();
+    await s.feed([...alongFirstStreet(), ...alongSecondStreet({ t0: 600_000, seq0: 1000 })]);
+    await s.session.finish();
+    s.session.closeResult();
+    await s.session.guideToUnwalked();
+    expect(s.session.state.guide).toBeNull();
+    expect(s.session.state.toast!.text).toBe('近くに未踏の道はありません');
+
+    at = [0.5, 0.5];
+    await s.session.guideToUnwalked();
+    expect(s.session.state.toast!.text).toBe('この辺りの道路データがまだありません');
+
+    at = 'fail';
+    await s.session.guideToUnwalked();
+    expect(s.session.state.toast!.text).toBe('現在地を取れませんでした');
   });
 });

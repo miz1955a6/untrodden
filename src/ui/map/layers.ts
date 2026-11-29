@@ -7,6 +7,8 @@ export const COLORS = {
   walked: '#F26B1D',
   today: '#FFB680',
   track: '#1B4F9C',
+  route: '#1B4F9C',
+  routeDark: '#8AB4F8',
   boundary: '#7A7F85',
   me: '#1A73E8',
 };
@@ -26,6 +28,7 @@ export function addPaintLayers(map: MlMap, dark = false): void {
   map.addSource('me', { type: 'geojson', data: EMPTY });
   map.addSource('me-accuracy', { type: 'geojson', data: EMPTY });
   map.addSource('outside', { type: 'geojson', data: EMPTY });
+  map.addSource('route', { type: 'geojson', data: EMPTY });
 
   map.addLayer({
     id: 'outside',
@@ -84,6 +87,18 @@ export function addPaintLayers(map: MlMap, dark = false): void {
     source: 'track',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': COLORS.track, 'line-width': width(1, 2, 3) },
+  });
+  // 最寄りの未踏への経路(F-08)。濃い青の破線
+  map.addLayer({
+    id: 'route',
+    type: 'line',
+    source: 'route',
+    layout: { 'line-join': 'round' },
+    paint: {
+      'line-color': dark ? COLORS.routeDark : COLORS.route,
+      'line-width': width(2, 4, 6),
+      'line-dasharray': [1.5, 1],
+    },
   });
   map.addLayer({
     id: 'me-accuracy',

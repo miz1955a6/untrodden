@@ -42,6 +42,10 @@ export const trackLines = (track: LngLat[][]) =>
     coordinates: track.filter((p) => p.length > 1).map((p) => p.map(([x, y]) => [x, y])),
   });
 
+/** 経路の線(現在地から始まる) */
+export const routeLine = (coords: LngLat[]) =>
+  collection({ type: 'LineString', coordinates: coords.map(([x, y]) => [x, y]) });
+
 export const mePoint = (at: LngLat) => collection({ type: 'Point', coordinates: [at[0], at[1]] });
 
 export const meAccuracy = (at: LngLat, accuracyM: number) =>

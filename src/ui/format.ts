@@ -10,6 +10,10 @@ export function formatDuration(ms: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
 }
 
+/** 短い距離は m(10m 単位)、1km からは km */
+export const formatDistance = (m: number) =>
+  m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)}m` : formatKm(m);
+
 export const formatPercent = (p: number) => `${p.toFixed(1)}%`;
 
 export function formatClock(t: number): string {
