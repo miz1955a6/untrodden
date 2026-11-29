@@ -143,6 +143,8 @@ export interface Route {
   coords: LngLat[];
   lengthM: number;
   targetSegmentId: string;
+  /** 行き先が「あと少し」のマスの中なら、そのマスと残りの区間数(F-10) */
+  cell?: { id: string; remaining: number };
 }
 
 /** Comlink.proxy で渡す */

@@ -194,7 +194,9 @@ export function HomeScreen() {
         </button>
         {guide && (
           <Banner tone="info" action={{ label: '消す', onClick: () => session.clearGuide() }}>
-            最寄りの未踏まで {formatDistance(guide.route.lengthM)}
+            {guide.route.cell
+              ? `あと ${guide.route.cell.remaining} 区間で制覇できるマスまで ${formatDistance(guide.route.lengthM)}`
+              : `最寄りの未踏まで ${formatDistance(guide.route.lengthM)}`}
           </Banner>
         )}
         {roads.busy && (
