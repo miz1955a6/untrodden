@@ -32,6 +32,10 @@ Node.js は `.nvmrc` の版(22)を使います。
 | `src/app`    | 記録の状態と手順。保存は engine の関数を呼ぶだけ                            |
 | `src/ui`     | 画面と地図。保存データは読むだけ                                            |
 
+## 開発の決まり
+
+ブランチ名やコミットの決まりは [CONTRIBUTING.md](CONTRIBUTING.md) にあります。
+
 ## 公開
 
 `main` に入ると GitHub Actions が GitHub Pages に公開します。
