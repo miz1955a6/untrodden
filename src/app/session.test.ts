@@ -7,6 +7,7 @@ import { Engine } from '../worker/engine';
 import type { PointIn } from '../worker/engine.api';
 import { alongFirstStreet, baseWorld, CENTER, tileData } from '../worker/testing/world';
 import type { QuotaStore } from './roads/roadFetcher';
+import { toCandidate } from './data/gpxImport';
 import { Session } from './session';
 
 let n = 0;
@@ -60,6 +61,11 @@ async function setup(
     },
     locate: async () => ({ lngLat: CENTER, accuracyM: 10, t: now }),
     quota: memoryQuota(),
+    storage: {
+      usage: async () => 42,
+      persisted: async () => false,
+      persist: async () => true,
+    },
     now: () => now,
     sleep: async () => {},
     every: (_ms, fn) => {
@@ -315,5 +321,77 @@ describe('履歴と削除(S-04・D-02)', () => {
     expect(s.session.state.highlight).toEqual(['101:1-2']);
     s.session.highlightWalk(null);
     expect(s.session.state.highlight).toBeNull();
+  });
+});
+
+describe('設定とデータ(S-05)', () => {
+  const gpxWalk = (t0: number) =>
+    toCandidate(
+      {
+        name: '朝',
+        segments: [alongFirstStreet().map((p) => ({ lngLat: p.lngLat, t: t0 + p.t }))],
+      },
+      'a.gpx',
+    ).walk!;
+
+  it('GPX を 1 件取り込むと塗られて結果の画面へ。同じ GPX は弾かれる', async () => {
+    const s = await ready();
+    const res = await s.session.importWalks([gpxWalk(1_000_000)], 'add');
+    expect(res!.added).toBe(1);
+    expect(s.session.state.phase).toBe('result');
+    expect(s.session.state.result!.newSegmentIds).toEqual(['101:1-2', '101:2-3']);
+    expect(s.session.state.recompute).toBeNull();
+    s.session.closeResult();
+    const again = await s.session.importWalks([gpxWalk(1_000_000)], 'add');
+    expect(again!.skipped).toBe(1);
+    expect(s.session.state.phase).toBe('home');
+  });
+
+  it('置き換えでは設定の自宅に合わせて近所を求め直す。失敗は知らせる', async () => {
+    const s = await ready();
+    const res = await s.session.importWalks([gpxWalk(0)], 'replace', {
+      home: CENTER,
+      radiusM: 1000,
+    });
+    expect(res!.added).toBe(1);
+    await settle(s.session);
+    expect(s.session.state.home!.radiusM).toBe(1000);
+    s.engine.importWalks = async () => {
+      throw new Error('BUSY');
+    };
+    expect(await s.session.importWalks([], 'add')).toBeNull();
+    expect(s.session.state.toast!.text).toMatch(/読み込めませんでした/);
+  });
+
+  it('しきい値の変更と全体の塗り直しで、塗りを作り直す', async () => {
+    const s = await ready();
+    await s.session.importWalks([gpxWalk(0)], 'add');
+    s.session.closeResult();
+    const v = s.session.state.progressVersion;
+    await s.session.setWalkedThreshold(0.9);
+    expect(s.session.state.progressVersion).toBe(v + 1);
+    await s.session.recomputeAll();
+    expect(s.session.state.progressVersion).toBe(v + 2);
+    expect(s.session.state.toast!.text).toBe('塗りを計算し直しました');
+    await s.session.setWalkedThreshold(5);
+    expect(s.session.state.toast!.text).toMatch(/変えられませんでした/);
+    s.engine.recomputeAll = async () => {
+      throw new Error('BUSY');
+    };
+    await s.session.recomputeAll();
+    expect(s.session.state.toast!.text).toMatch(/計算し直せませんでした/);
+  });
+
+  it('書き出した日時を残し、近所の道路データを取り直し、保存領域を答える', async () => {
+    const s = await ready();
+    await s.session.markExported(123);
+    expect((await s.db.settings.get('lastExportedAt'))!.value).toBe(123);
+    const before = s.fetched.length;
+    await s.session.refetchNeighborhood();
+    await settle(s.session);
+    expect(s.fetched.length).toBeGreaterThan(before);
+    expect(await s.session.storageUsage()).toBe(42);
+    expect(await s.session.storagePersisted()).toBe(false);
+    expect(await s.session.persistStorage()).toBe(true);
   });
 });

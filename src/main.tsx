@@ -6,6 +6,7 @@ import { createDb } from './infra/db/db';
 import { currentPosition } from './infra/location/currentPosition';
 import { watchPositionSource } from './infra/location/watchPosition';
 import { fetchTileOsm } from './infra/overpass/client';
+import { browserStorage } from './infra/storage';
 import { screenWakeLock } from './infra/wakeLock';
 import { App } from './ui/App';
 import './ui/global.css';
@@ -22,6 +23,7 @@ const session = new Session({
   wakeLock: screenWakeLock(),
   fetchTile: (id) => fetchTileOsm(id),
   locate: () => currentPosition(),
+  storage: browserStorage(),
 });
 
 document.addEventListener('visibilitychange', () => {

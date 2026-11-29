@@ -92,6 +92,9 @@ PR と main への push のたびに、次を上から順に実行します。
 | 位置の入力と画面の常時点灯    | `infra/location/watchPosition.test.ts`、`infra/wakeLock.test.ts` | F-02「開始」(偽の geolocation と wakeLock)                                   |
 | engine の窓口(Comlink)        | `app/engineClient.test.ts`                                       | Worker メッセージ仕様書(MessageChannel 越しにエラーの code と転送を確かめる) |
 | 画面の状態と手順              | `app/session.test.ts`                                            | 画面設計書「画面一覧と遷移」(本物の engine で起動・初回設定・記録・D-01)     |
+| GPX の読み込み                | `infra/gpx/parse.test.ts`、`app/data/gpxImport.test.ts`          | F-05(trkseg の続き番号、時刻の無い軌跡、点の整理、B-03 の重なり)             |
+| バックアップ                  | `app/data/backup.test.ts`                                        | F-07(書き出して別の端末で読むと同じ塗り、形式・版・件数・型の確認)           |
+| 保存領域                      | `infra/storage.test.ts`                                          | S-05「使用容量」「保存の保護」                                               |
 | GPX の書き出し                | `core/gpx/write.test.ts`                                         | S-04「GPX で書き出す」(続き番号ごとの trkseg、名前の逃がし)                  |
 | 現在地を 1 回取る             | `infra/location/currentPosition.test.ts`                         | S-06「位置情報の許可」(偽の geolocation)                                     |
 
@@ -115,7 +118,7 @@ PR と main への push のたびに、次を上から順に実行します。
 
 ### 画面テスト — 手元で確認、CI への組み込みは MVP の後
 
-最初の画面の PR では、Playwright で次の条件にして、初回設定 → 記録 → 結果 → 記録中に読み込み直して D-01、までを手元で通しました。履歴の PR では、履歴の一覧 → 詳細 → GPX の書き出し → D-02 で削除して踏破率が戻るところまで足しています。
+最初の画面の PR では、Playwright で次の条件にして、初回設定 → 記録 → 結果 → 記録中に読み込み直して D-01、までを手元で通しました。履歴の PR では、履歴の一覧 → 詳細 → GPX の書き出し → D-02 で削除して踏破率が戻るところまで足しています。設定の PR では、バックアップの書き出し → GPX の取り込み(S-03 まで)→ バックアップから置き換え(D-03)→ 自宅の変更を足しています。
 
 - `navigator.geolocation` を時刻付きで位置を流し込める偽物に置き換える(実時間で歩くと秒速の上限で点が捨てられるため)
 - Overpass への問い合わせを横取りし、架空の道路網(`worker/testing/world.ts`)から作った応答を返す

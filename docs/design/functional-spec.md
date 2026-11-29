@@ -175,7 +175,7 @@ MVP は F-01 〜 F-07 で、F-08 はその直後に足します。後回しの�
 
 他の記録アプリが書き出した GPX を、アプリで記録した散歩と同じ形で追加します。
 
-1. ファイルを選ぶ(accept で .gpx に絞らない。iPhone では GPX が灰色で選べなくなることがあるため)。読んだら @tmcw/togeojson で軌跡(trk)ごとに分ける。trkseg の切れ目は続き番号にする
+1. ファイルを選ぶ(accept で .gpx に絞らない。iPhone では GPX が灰色で選べなくなることがあるため)。読んだらブラウザの DOMParser で軌跡(trk)ごとに分ける(座標と時刻だけを読むので、変換ライブラリは使わない)。trkseg の切れ目は続き番号にする
 2. 時刻のない点だけの軌跡は取り込まない(歩きと移動の区別ができないため)
 3. F-02 と同じ整理(飛んだ点の除外、5m の間引き)を行う。精度の情報は GPX にないことが多いので、精度による除外はしない。軌跡が通るタイルのうちまだ取っていないものは、importWalks が missingTiles として返し、app が取得して addTiles に渡す
 4. 既存の散歩と時間が重なれば B-03 を出す(取り込みはできる)
@@ -200,7 +200,7 @@ MVP は F-01 〜 F-07 で、F-08 はその直後に足します。後回しの�
 
 ## F-07 バックアップ
 
-- **書き出し**: walks、trackPoints、settings(派生値の roadsRevision と progressKey を除く)だけを 1 つの JSON にする。道路データは取り直せ、塗りは計算し直せるため含めない。削除の印のある散歩は行だけ含める(別の端末で読んでも消した散歩が戻らないため)。先頭に形式の版と書き出し日時を入れる。ファイル名は `walk-paint-backup-YYYYMMDD.json`
+- **書き出し**: walks、trackPoints、settings(派生値の roadsRevision と progressKey を除く)だけを 1 つの JSON にする。道路データは取り直せ、塗りは計算し直せるため含めない。削除の印のある散歩は行だけ含める(別の端末で読んでも消した散歩が戻らないため)。先頭に形式の版と書き出し日時を入れる。ファイル名は `untrodden-backup-YYYYMMDD.json`
 - **復元**: 形式の版を確かめ、「追加」か「置き換え」を選んで読み込み(詳細は「データの整合性」)。保存から F-06 の塗り直しまでは Worker の importWalks が行う。足りないタイルは F-01 で取ってから塗る
 - **散歩ごとの GPX 書き出し**: S-04 の詳細から。続き番号ごとに trkseg を分ける
 
@@ -285,7 +285,7 @@ vite-plugin-pwa で PWA にし、ホーム画面から全画面で開くこと�
 
 ```json
 {
-  "format": "walk-paint-backup",
+  "format": "untrodden-backup",
   "schemaVersion": 1,
   "exportedAt": "2026-11-29T05:00:00Z",
   "counts": { "walks": 42, "trackPoints": 31840 },
