@@ -288,10 +288,21 @@ describe('記録中のまま残った散歩(D-01)', () => {
     const s = await crashed();
     expect(s.session.state.orphan).not.toBeNull();
     const walkId = s.session.state.orphan!.walkId;
+    const o = s.session.state.orphan!;
     await s.session.resume();
     expect(s.session.state.phase).toBe('recording');
     expect(s.session.state.orphan).toBeNull();
+    // 記録バーと地図の線は、落ちる前の分を引き継ぐ
+    const view = s.session.state.recording!;
+    expect(view.startedAt).toBe(o.startedAt);
+    expect(view.distanceM).toBe(o.distanceM);
+    expect(view.distanceM).toBeGreaterThan(0);
+    expect(view.track).toEqual(o.track);
+    expect(view.newSegmentIds).toEqual(o.newSegmentIds);
     await s.feed(alongFirstStreet({ seq0: 10, t0: 600_000 }).slice(10));
+    // 続きは新しい線になり、途切れをまたいで距離を足さない
+    const after = s.session.state.recording!;
+    expect(after.track).toHaveLength(o.track.length + 1);
     await s.session.finish();
     expect(s.session.state.result!.walkId).toBe(walkId);
   });
@@ -362,6 +373,20 @@ describe('設定とデータ(S-05)', () => {
     const again = await s.session.importWalks([gpxWalk(1_000_000)], 'add');
     expect(again!.skipped).toBe(1);
     expect(s.session.state.phase).toBe('home');
+  });
+
+  it('道路データがまだ無い辺りの GPX は、届くのを待っていると結果の画面に伝える', async () => {
+    const s = await ready();
+    const importWalks = s.engine.importWalks.bind(s.engine);
+    s.engine.importWalks = async (...args: Parameters<typeof importWalks>) => ({
+      ...(await importWalks(...args)),
+      missingTiles: ['15/0/0'],
+    });
+    await s.session.importWalks([gpxWalk(2_000_000)], 'add');
+    expect(s.session.state.phase).toBe('result');
+    expect(s.session.state.resultRoadsPending).toBe(true);
+    s.session.closeResult();
+    expect(s.session.state.resultRoadsPending).toBe(false);
   });
 
   it('置き換えでは設定の自宅に合わせて近所を求め直す。失敗は知らせる', async () => {

@@ -319,7 +319,17 @@ describe('記録', () => {
 
     // 落ちた後: 同じデータベースを新しい engine で開く
     const again = await setup({}, db);
-    expect(again.opened.recording).toEqual({ walkId, lastSeq: 39, lastPart: 0 });
+    const before = (await db.walks.get(walkId))!;
+    expect(again.opened.recording).toEqual({
+      walkId,
+      lastSeq: 39,
+      lastPart: 0,
+      startedAt: START,
+      distanceM: before.distanceM,
+      track: [half.map((p) => p.lngLat)],
+      // 「続ける」で記録バーに出す新規区間は、落ちる前に塗った区間
+      newSegmentIds: expect.arrayContaining(['101:1-2']),
+    });
     expect(again.opened.recomputed).toBe(false);
     const rest = pts.slice(40).map((p, i) => ({ ...p, seq: 40 + i, part: 1, t: p.t + 60_000 }));
     await again.e.appendPoints(walkId, rest);

@@ -108,6 +108,18 @@ interface Live {
   held: boolean;
 }
 
+/** 点を続き番号ごとの線にする(seq の順) */
+function trackOf(points: readonly TrackPoint[]): LngLat[][] {
+  const parts = new Map<number, LngLat[]>();
+  for (const p of [...points].sort((a, b) => a.seq - b.seq)) {
+    const line = parts.get(p.part);
+    const at: LngLat = [p.lngLat[0], p.lngLat[1]];
+    if (line) line.push(at);
+    else parts.set(p.part, [at]);
+  }
+  return [...parts.values()];
+}
+
 const invalid = (message: string) => new EngineError('INVALID_INPUT', message);
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -451,6 +463,10 @@ export class Engine implements EngineApi {
               walkId: rec.walk.id,
               lastSeq: rec.points.at(-1)?.seq ?? -1,
               lastPart: rec.points.at(-1)?.part ?? 0,
+              startedAt: rec.walk.startedAt,
+              distanceM: rec.walk.distanceM,
+              track: trackOf(rec.points),
+              newSegmentIds: [...rec.newly],
             }
           : null,
         fixed,
