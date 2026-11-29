@@ -3,6 +3,7 @@ import type { Map as MlMap } from 'maplibre-gl';
 
 export const COLORS = {
   unwalked: '#9AA0A6',
+  unwalkedDark: '#5F6368',
   walked: '#F26B1D',
   today: '#FFB680',
   track: '#1B4F9C',
@@ -18,7 +19,7 @@ const width = (a: number, b: number, c: number) =>
 
 const state = (key: string) => ['boolean', ['feature-state', key], false] as unknown as boolean;
 
-export function addPaintLayers(map: MlMap): void {
+export function addPaintLayers(map: MlMap, dark = false): void {
   map.addSource('segments', { type: 'geojson', data: EMPTY, promoteId: 'id' });
   map.addSource('home', { type: 'geojson', data: EMPTY });
   map.addSource('track', { type: 'geojson', data: EMPTY });
@@ -30,7 +31,8 @@ export function addPaintLayers(map: MlMap): void {
     id: 'outside',
     type: 'fill',
     source: 'outside',
-    paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.4 },
+    // 暗い画面では黒の 50%(画面設計書「表示の細則」)
+    paint: { 'fill-color': dark ? '#000000' : '#ffffff', 'fill-opacity': dark ? 0.5 : 0.4 },
   });
 
   map.addLayer({
@@ -48,7 +50,10 @@ export function addPaintLayers(map: MlMap): void {
     type: 'line',
     source: 'segments',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': COLORS.unwalked, 'line-width': width(1, 3, 5) },
+    paint: {
+      'line-color': dark ? COLORS.unwalkedDark : COLORS.unwalked,
+      'line-width': width(1, 3, 5),
+    },
   });
   map.addLayer({
     id: 'walked',
@@ -96,5 +101,12 @@ export function addPaintLayers(map: MlMap): void {
       'circle-stroke-color': '#fff',
       'circle-stroke-width': 2,
     },
+  });
+  // 区間のタップを拾うための見えない太い線
+  map.addLayer({
+    id: 'segments-hit',
+    type: 'line',
+    source: 'segments',
+    paint: { 'line-color': '#000000', 'line-width': 18, 'line-opacity': 0 },
   });
 }

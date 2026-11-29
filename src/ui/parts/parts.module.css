@@ -29,18 +29,18 @@
 }
 
 .warn {
-  background: #fff4c2;
-  color: #4a3b00;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
 }
 
 .error {
-  background: #fde2df;
-  color: #6b1308;
+  background: var(--error-bg);
+  color: var(--error-fg);
 }
 
 .info {
-  background: #e6eef4;
-  color: #1f2a24;
+  background: var(--info-bg);
+  color: var(--fg);
 }
 
 .bannerButton {
@@ -61,7 +61,7 @@
   border: none;
   border-radius: 999px;
   background: var(--fg);
-  color: #fff;
+  color: var(--bg);
   font-size: 17px;
   font-weight: 600;
   touch-action: none;

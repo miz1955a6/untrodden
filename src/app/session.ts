@@ -70,6 +70,8 @@ export interface SessionState {
   result: WalkResult | null;
   /** 塗り直しの進捗(読み込みと「塗りをすべて計算し直す」)。していなければ null */
   recompute: { done: number; total: number } | null;
+  /** 結果の演出で、まだ塗っていないように見せる区間(順に減らして塗っていく) */
+  hold: string[] | null;
   /** 履歴の詳細で強調する区間(その散歩で新しく塗った区間) */
   highlight: string[] | null;
   /** T-01。id が変わるたびに 2 秒出す */
@@ -112,6 +114,7 @@ export function initialSession(): SessionState {
     orphan: null,
     result: null,
     recompute: null,
+    hold: null,
     highlight: null,
     toast: null,
   };
@@ -415,6 +418,11 @@ export class Session {
 
   // ---- 履歴(S-04)と削除(D-02) ----
 
+  /** 結果の演出: ここに挙げた区間を塗る前の見た目にする(null で戻す) */
+  holdSegments(segmentIds: string[] | null): void {
+    this.set({ hold: segmentIds });
+  }
+
   /** 履歴の詳細で、その散歩が塗った区間を強調する(null で戻す) */
   highlightWalk(segmentIds: string[] | null): void {
     this.set({ highlight: segmentIds });
@@ -537,6 +545,6 @@ export class Session {
   /** S-03 を閉じる */
   closeResult(): void {
     this.recorder.reset();
-    this.set({ phase: 'home', result: null });
+    this.set({ phase: 'home', result: null, hold: null });
   }
 }

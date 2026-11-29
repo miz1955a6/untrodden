@@ -4,12 +4,39 @@
   --muted: #5d6a62;
   --accent: #e4572e;
   --surface: #ffffff;
-  color-scheme: light;
+  --border: #c9c4b8;
+  --line: #ebe7de;
+  --veil: rgb(244 241 234 / 70%);
+  --info-bg: #e6eef4;
+  --warn-bg: #fff4c2;
+  --warn-fg: #4a3b00;
+  --error-bg: #fde2df;
+  --error-fg: #6b1308;
+  color-scheme: light dark;
   font-family:
     -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif;
   color: var(--fg);
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
+}
+
+/* iPhone がダークモードのときは、地図も含めて暗い配色にする(画面設計書「共通方針」) */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15181a;
+    --fg: #e8eae6;
+    --muted: #a3aba6;
+    --accent: #f26b1d;
+    --surface: #23272a;
+    --border: #4a5056;
+    --line: #33383c;
+    --veil: rgb(21 24 26 / 70%);
+    --info-bg: #263440;
+    --warn-bg: #4a3d0c;
+    --warn-fg: #ffe9a3;
+    --error-bg: #4d1d18;
+    --error-fg: #ffd2cc;
+  }
 }
 
 * {
