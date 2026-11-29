@@ -29,7 +29,12 @@ describe('GPX の書き出し', () => {
     const lons = [...gpx.matchAll(/lon="([\d.]+)"/g)].map((m) => m[1]);
     expect(lons).toEqual(['0.0010000', '0.0020000', '0.0030000']);
     expect(gpx).toContain('<time>2026-01-02T03:04:05.000Z</time>');
-    expect(gpx).toContain('<name>散歩 2026-01-02T03:04:05.000Z</name>');
+  });
+
+  it('名前の日時は端末の時刻で、秒より細かい値を出さない', () => {
+    const t = new Date(2026, 10, 29, 7, 2, 33).getTime();
+    const gpx = walkToGpx({ ...walk, startedAt: t }, []);
+    expect(gpx).toContain('<name>散歩 2026-11-29 07:02</name>');
   });
 
   it('取り込んだ散歩は元の名前を使い、記号を逃がす', () => {

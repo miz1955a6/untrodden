@@ -5,6 +5,13 @@ const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const iso = (t: number) => new Date(t).toISOString();
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** 名前に使う端末の時刻(例: 2026-11-29 07:02)。取り込み一覧や他のアプリで読みやすいように */
+const localDateTime = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 export function walkToGpx(walk: Walk, points: readonly TrackPoint[]): string {
   const parts = new Map<number, TrackPoint[]>();
@@ -13,7 +20,7 @@ export function walkToGpx(walk: Walk, points: readonly TrackPoint[]): string {
     if (list) list.push(p);
     else parts.set(p.part, [p]);
   }
-  const name = walk.gpxName ?? `散歩 ${iso(walk.startedAt)}`;
+  const name = walk.gpxName ?? `散歩 ${localDateTime(walk.startedAt)}`;
   const segs = [...parts.values()].map((pts) =>
     [
       '    <trkseg>',
