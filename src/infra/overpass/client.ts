@@ -1,12 +1,17 @@
-// Overpass から 1 タイル分の応答を取る。混雑(429)と時間切れ(504)だけ、5 秒・15 秒空けて 2 回までやり直す
-import { buildTileQuery, DEFAULT_OVERPASS_ENDPOINT } from './query';
+// Overpass から 1 タイル分の応答を取る(外部データ仕様書「制限と失敗時」が正)。
+// 混雑(429 / 502 / 503 / 504)、通信の失敗、応答待ちの打ち切りは、5 秒・15 秒空けて 2 回までやり直す。
+// やり直すたびに宛先を次の公開インスタンスに替える
+import { buildTileQuery, DEFAULT_OVERPASS_ENDPOINT, FALLBACK_OVERPASS_ENDPOINTS } from './query';
 
 /** やり直すまでの待ち時間(ms) */
 export const RETRY_DELAYS_MS = [5_000, 15_000] as const;
 
-const RETRYABLE = new Set([429, 504]);
+/** 1 回の問い合わせで応答を待つ上限(ms)。サーバー側の上限(25 秒)に通信の分を足す */
+export const REQUEST_TIMEOUT_MS = 35_000;
 
-export type OverpassErrorKind = 'busy' | 'http' | 'network';
+const RETRYABLE = new Set([429, 502, 503, 504]);
+
+export type OverpassErrorKind = 'busy' | 'http' | 'network' | 'timeout';
 
 export class OverpassError extends Error {
   readonly kind: OverpassErrorKind;
@@ -20,43 +25,80 @@ export class OverpassError extends Error {
 }
 
 export interface OverpassClientOptions {
+  /** 最初に使う宛先 */
   endpoint?: string;
+  /** やり直しで順に使う宛先。空にすると最初の宛先だけを使う */
+  fallbacks?: readonly string[];
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
+  /** 応答を待つ上限(ms) */
+  timeoutMs?: number;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
  * タイルの応答の本文を ArrayBuffer のまま返す(engine へそのまま転送するため、ここでは解析しない)。
- * 失敗したら OverpassError を投げる: busy = やり直しても 429 / 504、http = そのほかの HTTP の失敗、network = 通信できない
+ * 失敗したら最後の失敗を OverpassError で投げる: busy = 混雑、http = やり直さない HTTP の失敗、
+ * network = 通信できない、timeout = 応答待ちの打ち切り
  */
 export async function fetchTileOsm(
   tileId: string,
   opt: OverpassClientOptions = {},
 ): Promise<ArrayBuffer> {
-  const endpoint = opt.endpoint ?? DEFAULT_OVERPASS_ENDPOINT;
+  const endpoints = [
+    opt.endpoint ?? DEFAULT_OVERPASS_ENDPOINT,
+    ...(opt.fallbacks ?? FALLBACK_OVERPASS_ENDPOINTS),
+  ];
   const doFetch = opt.fetch ?? fetch;
   const sleep = opt.sleep ?? defaultSleep;
-  const body = new URLSearchParams({ data: buildTileQuery(tileId) });
+  const timeoutMs = opt.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const body = new URLSearchParams({ data: buildTileQuery(tileId) }).toString();
 
   for (let attempt = 0; ; attempt++) {
-    let res: Response;
+    const endpoint = endpoints[attempt % endpoints.length]!;
+    let error: OverpassError;
     try {
-      res = await doFetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body,
-      });
+      return await fetchOnce(doFetch, endpoint, body, timeoutMs);
     } catch (e) {
-      throw new OverpassError('network', e instanceof Error ? e.message : String(e));
+      error = e instanceof OverpassError ? e : new OverpassError('network', String(e));
     }
-    if (res.ok) return res.arrayBuffer();
-    if (RETRYABLE.has(res.status) && attempt < RETRY_DELAYS_MS.length) {
-      await sleep(RETRY_DELAYS_MS[attempt]!);
-      continue;
+    if (error.kind === 'http' || attempt >= RETRY_DELAYS_MS.length) throw error;
+    await sleep(RETRY_DELAYS_MS[attempt]!);
+  }
+}
+
+async function fetchOnce(
+  doFetch: typeof fetch,
+  endpoint: string,
+  body: string,
+  timeoutMs: number,
+): Promise<ArrayBuffer> {
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctrl.abort();
+  }, timeoutMs);
+  try {
+    const res = await doFetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+      signal: ctrl.signal,
+    });
+    if (!res.ok) {
+      const kind = RETRYABLE.has(res.status) ? 'busy' : 'http';
+      throw new OverpassError(kind, `Overpass が ${res.status} を返しました`, res.status);
     }
-    const kind = RETRYABLE.has(res.status) ? 'busy' : 'http';
-    throw new OverpassError(kind, `Overpass が ${res.status} を返しました`, res.status);
+    // 本文の受け取り中に止まっても打ち切れるよう、ここまで時間を数える
+    return await res.arrayBuffer();
+  } catch (e) {
+    if (e instanceof OverpassError) throw e;
+    if (timedOut)
+      throw new OverpassError('timeout', `${timeoutMs / 1000} 秒以内に応答がありません`);
+    throw new OverpassError('network', e instanceof Error ? e.message : String(e));
+  } finally {
+    clearTimeout(timer);
   }
 }

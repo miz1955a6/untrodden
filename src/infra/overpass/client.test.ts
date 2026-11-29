@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fetchTileOsm, OverpassError, RETRY_DELAYS_MS } from './client';
-import { DEFAULT_OVERPASS_ENDPOINT } from './query';
+import { fetchTileOsm, OverpassError, REQUEST_TIMEOUT_MS, RETRY_DELAYS_MS } from './client';
+import { DEFAULT_OVERPASS_ENDPOINT, FALLBACK_OVERPASS_ENDPOINTS } from './query';
 
 const TILE = '15/16384/16383';
 
@@ -29,7 +29,7 @@ describe('Overpass からの取得', () => {
     expect(f.calls[0]!.url).toBe(DEFAULT_OVERPASS_ENDPOINT);
     expect(f.calls[0]!.init.method).toBe('POST');
     const sent = new URLSearchParams(String(f.calls[0]!.init.body));
-    expect(sent.get('data')).toContain('[out:json][timeout:60];');
+    expect(sent.get('data')).toContain('[out:json][timeout:25];');
   });
 
   it('429 と 504 は 5 秒・15 秒空けて 2 回までやり直す', async () => {
@@ -50,7 +50,34 @@ describe('Overpass からの取得', () => {
     expect(f.calls).toHaveLength(3);
   });
 
-  it('そのほかの HTTP の失敗と通信の失敗はやり直さない', async () => {
+  it('502 と 503 も混雑としてやり直す', async () => {
+    const f = fakeFetch([502, 503, 200]);
+    const s = fakeSleep();
+    await fetchTileOsm(TILE, { fetch: f.fn, sleep: s.sleep });
+    expect(f.calls).toHaveLength(3);
+  });
+
+  it('やり直すたびに宛先を次の公開インスタンスに替える', async () => {
+    const f = fakeFetch([429, 504, 200]);
+    const s = fakeSleep();
+    await fetchTileOsm(TILE, { fetch: f.fn, sleep: s.sleep });
+    expect(f.calls.map((c) => c.url)).toEqual([
+      DEFAULT_OVERPASS_ENDPOINT,
+      ...FALLBACK_OVERPASS_ENDPOINTS,
+    ]);
+  });
+
+  it('通信の失敗もやり直し、3 回ともだめなら network で失敗する', async () => {
+    const net = fakeFetch([new TypeError('Failed to fetch')]);
+    const s = fakeSleep();
+    await expect(fetchTileOsm(TILE, { fetch: net.fn, sleep: s.sleep })).rejects.toMatchObject({
+      kind: 'network',
+    });
+    expect(net.calls).toHaveLength(3);
+    expect(s.waits).toEqual([...RETRY_DELAYS_MS]);
+  });
+
+  it('そのほかの HTTP の失敗はやり直さない', async () => {
     const http = fakeFetch([400]);
     const s = fakeSleep();
     await expect(fetchTileOsm(TILE, { fetch: http.fn, sleep: s.sleep })).rejects.toMatchObject({
@@ -58,17 +85,54 @@ describe('Overpass からの取得', () => {
       status: 400,
     });
     expect(http.calls).toHaveLength(1);
-    const net = fakeFetch([new TypeError('Failed to fetch')]);
-    await expect(fetchTileOsm(TILE, { fetch: net.fn, sleep: s.sleep })).rejects.toMatchObject({
-      kind: 'network',
-    });
-    expect(net.calls).toHaveLength(1);
     expect(s.waits).toEqual([]);
+  });
+
+  it('応答が来なければ打ち切ってやり直す', async () => {
+    let calls = 0;
+    const hang = (async (_url: string, init: RequestInit) => {
+      calls++;
+      if (calls === 2) return new Response('{"elements":[]}');
+      return new Promise<Response>((_, reject) => {
+        init.signal!.addEventListener('abort', () =>
+          reject(new DOMException('aborted', 'AbortError')),
+        );
+      });
+    }) as unknown as typeof fetch;
+    const s = fakeSleep();
+    const body = await fetchTileOsm(TILE, { fetch: hang, sleep: s.sleep, timeoutMs: 10 });
+    expect(new TextDecoder().decode(body)).toBe('{"elements":[]}');
+    expect(calls).toBe(2);
+    expect(s.waits).toEqual([RETRY_DELAYS_MS[0]]);
+  });
+
+  it('3 回とも応答が来なければ timeout で失敗する', async () => {
+    const hang = ((_url: string, init: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        init.signal!.addEventListener('abort', () =>
+          reject(new DOMException('aborted', 'AbortError')),
+        );
+      })) as unknown as typeof fetch;
+    const s = fakeSleep();
+    await expect(
+      fetchTileOsm(TILE, { fetch: hang, sleep: s.sleep, timeoutMs: 10 }),
+    ).rejects.toMatchObject({ kind: 'timeout' });
+    expect(REQUEST_TIMEOUT_MS).toBe(35_000);
   });
 
   it('宛先を差し替えられる', async () => {
     const f = fakeFetch([200]);
     await fetchTileOsm(TILE, { fetch: f.fn, endpoint: 'https://overpass.example/api/interpreter' });
     expect(f.calls[0]!.url).toBe('https://overpass.example/api/interpreter');
+  });
+
+  it('代わりの宛先を空にすると、やり直しも最初の宛先に送る', async () => {
+    const f = fakeFetch([429, 200]);
+    const s = fakeSleep();
+    await fetchTileOsm(TILE, { fetch: f.fn, sleep: s.sleep, fallbacks: [] });
+    expect(f.calls.map((c) => c.url)).toEqual([
+      DEFAULT_OVERPASS_ENDPOINT,
+      DEFAULT_OVERPASS_ENDPOINT,
+    ]);
   });
 });

@@ -9,6 +9,9 @@ const base = '/untrodden/';
 // 地図の背景色に合わせる(F-09)。地図を入れたら見直す
 const themeColor = '#f4f1ea';
 
+// 背景地図の配信元(src/config/map.ts の MAP_STYLE_URL と同じ)
+const OPENFREEMAP = 'https://tiles.openfreemap.org';
+
 export default defineConfig({
   base,
   build: {
@@ -41,7 +44,37 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,webmanifest}'],
-        // 背景地図のタイルのキャッシュ(見た分だけ、上限あり)は地図を入れる PR で足す
+        // 背景地図は見た分だけ保存する(機能設計書「圏外とオフライン」)。先回りの一括保存はしない(OpenFreeMap の規約)
+        runtimeCaching: [
+          {
+            // スタイルとタイルの目録。新しい版を優先し、4 秒で返らなければ前に保存した版で描く
+            urlPattern: ({ url }) =>
+              url.origin === OPENFREEMAP &&
+              (url.pathname.startsWith('/styles/') || /^\/planet\/?$/.test(url.pathname)),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'basemap-style',
+              networkTimeoutSeconds: 4,
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 20 },
+            },
+          },
+          {
+            // タイル、文字、アイコン。URL に版が入っているので、保存した分はそのまま使う
+            urlPattern: ({ url }) => url.origin === OPENFREEMAP,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'basemap-tiles',
+              cacheableResponse: { statuses: [200] },
+              // 1 枚 50KB 前後として約 50MB。古いものから捨てる
+              expiration: {
+                maxEntries: 1_000,
+                maxAgeSeconds: 60 * 60 * 24 * 60,
+                purgeOnQuotaError: true,
+              },
+            },
+          },
+        ],
       },
     }),
   ],
