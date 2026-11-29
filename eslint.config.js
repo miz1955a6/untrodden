@@ -22,7 +22,6 @@ const layerRules = [
       layer('worker'),
       layer('app'),
       layer('ui'),
-      layer('config'),
       ['react', 'react-dom', 'react/**', 'dexie', 'dexie/**', 'maplibre-gl', 'comlink'],
     ),
   },
