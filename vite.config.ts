@@ -46,7 +46,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/core/**'],
-      exclude: ['src/core/**/*.test.ts'],
+      exclude: ['src/core/**/*.test.ts', 'src/core/testing/**'],
       // core の網羅率は行の 90% 以上(テスト方針書)
       thresholds: { lines: 90 },
     },
