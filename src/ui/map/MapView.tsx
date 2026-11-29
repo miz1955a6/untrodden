@@ -9,11 +9,13 @@ import { ROADS_ATTRIBUTION } from '../../config/map';
 import { useDb, useSessionState } from '../session';
 import { circleBounds, readSegments, readWalked } from './data';
 import {
+  boundsOf,
   EMPTY,
   homeBoundary,
   meAccuracy,
   mePoint,
   outsideMask,
+  routeLine,
   setSource,
   trackLines,
 } from './geojson';
@@ -26,6 +28,8 @@ import { loadBaseStyle } from './style';
 setWorkerUrl(maplibreWorkerUrl);
 
 const NO_IDS: string[] = [];
+/** 経路に寄せるときの余白(上の踏破率カードと下のボタンを避ける) */
+const GUIDE_PADDING = { top: 200, bottom: 200, left: 48, right: 72 };
 /** 自宅が未設定のときに開く場所(縮尺を引いた日本全体) */
 const FIRST_VIEW = { center: [137.5, 37.5] as [number, number], zoom: 4 };
 
@@ -55,6 +59,7 @@ export function MapView({ onMap }: { onMap: (map: MlMap | null) => void }) {
   const track = useSessionState((s) => s.recording?.track ?? null);
   const fix = useSessionState((s) => s.recording?.lastFix ?? null);
   const hold = useSessionState((s) => s.hold);
+  const guide = useSessionState((s) => s.guide);
   const today = useSessionState(
     (s) => s.highlight ?? s.result?.newSegmentIds ?? s.recording?.newSegmentIds ?? NO_IDS,
   );
@@ -191,12 +196,30 @@ export function MapView({ onMap }: { onMap: (map: MlMap | null) => void }) {
     if (map && styleVersion > 0) setSource(map, 'track', track ? trackLines(track) : EMPTY);
   }, [map, track, styleVersion]);
 
-  // 現在地
+  // 現在地(記録中は最新の位置、地図の画面では経路を求めたときの位置)
   useEffect(() => {
     if (!map || styleVersion === 0) return;
+    if (!fix && guide) {
+      setSource(map, 'me', mePoint(guide.from));
+      setSource(map, 'me-accuracy', EMPTY);
+      return;
+    }
     setSource(map, 'me', fix ? mePoint(fix.lngLat) : EMPTY);
     setSource(map, 'me-accuracy', fix ? meAccuracy(fix.lngLat, fix.accuracyM) : EMPTY);
-  }, [map, fix, styleVersion]);
+  }, [map, fix, guide, styleVersion]);
+
+  // 最寄りの未踏への経路
+  useEffect(() => {
+    if (!map || styleVersion === 0) return;
+    setSource(map, 'route', guide ? routeLine(guide.route.coords) : EMPTY);
+  }, [map, guide, styleVersion]);
+
+  // 新しい経路を出したら、現在地と経路が収まるように寄せる
+  useEffect(() => {
+    if (!map || !guide) return;
+    const b = boundsOf(guide.route.coords);
+    if (b) map.fitBounds(b, { padding: GUIDE_PADDING, maxZoom: 18 });
+  }, [map, guide]);
 
   return <div ref={container} className={styles.map} data-testid="map" />;
 }

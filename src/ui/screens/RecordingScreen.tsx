@@ -6,7 +6,7 @@ import { Banner } from '../parts/Banner';
 import { LongPressButton } from '../parts/LongPressButton';
 import { useNow } from '../parts/useNow';
 import { useSession, useSessionState } from '../session';
-import { formatDuration, formatKm } from '../format';
+import { formatDistance, formatDuration, formatKm } from '../format';
 import styles from './screens.module.css';
 
 const FOLLOW_ZOOM = 17;
@@ -17,6 +17,7 @@ export function RecordingScreen() {
   const map = useMap();
   const view = useSessionState((s) => s.recording);
   const rec = useSessionState((s) => s.rec);
+  const guide = useSessionState((s) => s.guide);
   const now = useNow();
   const [follow, setFollow] = useState(true);
   const [powerSave, setPowerSave] = useState(false);
@@ -110,6 +111,11 @@ export function RecordingScreen() {
         </div>
         {poor !== null && (
           <Banner tone="warn">位置の精度が低い(±{Math.round(poor)}m)。この間は塗りません</Banner>
+        )}
+        {guide && (
+          <Banner tone="info" action={{ label: '消す', onClick: () => session.clearGuide() }}>
+            最寄りの未踏への経路({formatDistance(guide.route.lengthM)})
+          </Banner>
         )}
         {view.wakeLockFailed && (
           <Banner tone="error">

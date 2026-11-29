@@ -13,11 +13,12 @@ import type {
   HomeSummary,
   ImportedWalk,
   ImportResult,
+  Route,
   Stats,
   TileId,
   WalkResult,
 } from '../worker/engine.api';
-import { ENGINE_API_VERSION } from '../worker/engine.api';
+import { ENGINE_API_VERSION, EngineError } from '../worker/engine.api';
 import type { EngineClient } from './engineClient';
 import type { RecState } from './recording/reducer';
 import { initialState } from './recording/reducer';
@@ -26,7 +27,23 @@ import { Recorder } from './recording/recorder';
 import type { QuotaStore, RoadFetchEvent } from './roads/roadFetcher';
 import { RoadFetcher } from './roads/roadFetcher';
 
-export type { HomeSummary, Stats, WalkResult, RecState, Fix, LngLat, ImportedWalk, ImportResult };
+export type {
+  HomeSummary,
+  Stats,
+  WalkResult,
+  RecState,
+  Fix,
+  LngLat,
+  ImportedWalk,
+  ImportResult,
+  Route,
+};
+
+/** F-08 最寄りの未踏への案内。from は経路を求めたときの現在地 */
+export interface Guide {
+  from: LngLat;
+  route: Route;
+}
 
 export type Phase = 'booting' | 'error' | 'setup' | 'home' | 'recording' | 'result';
 
@@ -74,6 +91,8 @@ export interface SessionState {
   hold: string[] | null;
   /** 履歴の詳細で強調する区間(その散歩で新しく塗った区間) */
   highlight: string[] | null;
+  /** 最寄りの未踏への経路(F-08)。着くか、消すか、散歩を終えるまで出す */
+  guide: Guide | null;
   /** T-01。id が変わるたびに 2 秒出す */
   toast: { id: number; text: string } | null;
 }
@@ -116,6 +135,7 @@ export function initialSession(): SessionState {
     recompute: null,
     hold: null,
     highlight: null,
+    guide: null,
     toast: null,
   };
 }
@@ -365,7 +385,13 @@ export class Session {
         const view = this.state.recording;
         if (view) this.patchRecording({ newSegmentIds: [...view.newSegmentIds, ...n.segmentIds] });
         this.bump('progressVersion');
-        this.toast(`+${n.segmentIds.length} 区間`);
+        const guide = this.state.guide;
+        if (guide && n.segmentIds.includes(guide.route.targetSegmentId)) {
+          this.set({ guide: null });
+          this.toast(`未踏の道に着きました(+${n.segmentIds.length} 区間)`);
+        } else {
+          this.toast(`+${n.segmentIds.length} 区間`);
+        }
         break;
       }
       case 'wakeLockFailed':
@@ -404,6 +430,8 @@ export class Session {
       const result = await this.recorder.finish();
       this.bump('progressVersion');
       await this.refreshStats();
+      // 歩いた後の経路は古いので消す
+      this.set({ guide: null });
       if (result) {
         this.set({ phase: 'result', result, recording: null, orphan: null });
       } else {
@@ -421,6 +449,35 @@ export class Session {
   /** 結果の演出: ここに挙げた区間を塗る前の見た目にする(null で戻す) */
   holdSegments(segmentIds: string[] | null): void {
     this.set({ hold: segmentIds });
+  }
+
+  // ---- 最寄りの未踏への案内(F-08) ----
+
+  /** 現在地を取り、一番近い未踏の区間までの経路を出す。出せなければ理由を知らせる */
+  async guideToUnwalked(): Promise<void> {
+    let fix: Fix;
+    try {
+      fix = await this.deps.locate();
+    } catch {
+      this.toast('現在地を取れませんでした');
+      return;
+    }
+    try {
+      const route = await this.deps.engine.nearestUnwalked(fix.lngLat);
+      this.set({ guide: route ? { from: fix.lngLat, route } : null });
+      if (!route) this.toast('近くに未踏の道はありません');
+    } catch (e) {
+      this.set({ guide: null });
+      this.toast(
+        e instanceof EngineError && e.code === 'NO_ROADS'
+          ? 'この辺りの道路データがまだありません'
+          : `経路を出せませんでした(${message(e)})`,
+      );
+    }
+  }
+
+  clearGuide(): void {
+    this.set({ guide: null });
   }
 
   /** 履歴の詳細で、その散歩が塗った区間を強調する(null で戻す) */
