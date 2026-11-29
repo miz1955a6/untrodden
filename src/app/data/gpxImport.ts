@@ -1,6 +1,7 @@
 // GPX の軌跡を取り込む散歩の形にする(F-05)。時刻の無い点は捨て、記録時と同じ整理(精度以外)をする
 import { haversineM } from '../../core/geo/haversine';
 import { createProjection } from '../../core/geo/projection';
+import { walkSourceHash } from '../../core/gpx/write';
 import type { Walk } from '../../core/model';
 import { filterPoints, GPX_FILTER } from '../../core/track/filter';
 import type { GpxTrack } from '../../infra/gpx/parse';
@@ -76,12 +77,25 @@ export function toCandidate(track: GpxTrack, fallbackName: string): GpxCandidate
     walk: {
       source: 'gpx',
       gpxName: name,
-      sourceHash: sourceHashOf(points),
+      // このアプリが書き出した GPX は元の散歩の UUID で見分ける(点を整理し直すと指紋が変わりうるため)
+      sourceHash: track.walkId ? walkSourceHash(track.walkId) : sourceHashOf(points),
       startedAt: points[0]!.t,
       endedAt: points.at(-1)!.t,
       points,
     },
   };
+}
+
+/**
+ * もう取り込んである散歩。同じ GPX を取り込んだ散歩か、このアプリが書き出した GPX の元の散歩。
+ * 無ければ null(engine の importWalks も同じ基準で弾く)
+ */
+export function alreadyImported(c: GpxCandidate, walks: readonly Walk[]): Walk | null {
+  const h = c.walk?.sourceHash;
+  if (!h) return null;
+  return (
+    walks.find((w) => !w.deletedAt && (w.sourceHash === h || walkSourceHash(w.id) === h)) ?? null
+  );
 }
 
 /** 時間が重なる既存の散歩(B-03)。無ければ null */

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { circleBounds } from '../map/data';
 import { EMPTY, meAccuracy, mePoint, setSource } from '../map/geojson';
 import { useMap } from '../map/MapContext';
+import { closeMapPopup } from '../map/popup';
 import { Banner } from '../parts/Banner';
 import { useDb, useSession, useSessionState } from '../session';
 import { formatDistance, formatKm, formatPercent } from '../format';
@@ -71,12 +72,18 @@ export function HomeScreen() {
   const backupDue = useBackupDue();
   const [backupSnoozed, setBackupSnoozed] = useState(() => closedRecently(BACKUP_SNOOZE_KEY));
 
+  // 履歴や設定を開いたり閉じたりしたら、地図の吹き出しを閉じる
+  useEffect(() => {
+    closeMapPopup();
+  }, [sheet]);
+
   const closeInstallHint = () => {
     setInstallHint(false);
     remember(INSTALL_HINT_KEY);
   };
 
   const toMe = async () => {
+    closeMapPopup();
     try {
       const fix = await session.locate();
       if (!map) return;
@@ -90,6 +97,7 @@ export function HomeScreen() {
   };
 
   const toUnwalked = async () => {
+    closeMapPopup();
     setSearching(true);
     try {
       await session.guideToUnwalked();
@@ -99,6 +107,7 @@ export function HomeScreen() {
   };
 
   const toAll = () => {
+    closeMapPopup();
     if (map && home) map.fitBounds(circleBounds(home.home, home.radiusM), { padding: 32 });
   };
 

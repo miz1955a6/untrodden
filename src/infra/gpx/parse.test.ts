@@ -1,5 +1,7 @@
 import { DOMParser } from '@xmldom/xmldom';
 import { describe, expect, it } from 'vitest';
+import { walkToGpx } from '../../core/gpx/write';
+import type { Walk } from '../../core/model';
 import { GpxError, parseGpx } from './parse';
 
 const parser = new DOMParser() as unknown as globalThis.DOMParser;
@@ -40,6 +42,27 @@ describe('GPX の読み込み', () => {
       parser,
     );
     expect(tracks).toEqual([{ name: null, segments: [[{ lngLat: [0, 0], t: null }]] }]);
+  });
+
+  it('このアプリが書き出した GPX は元の散歩の UUID を読む', () => {
+    const walk: Walk = {
+      id: 'walk-uuid-1',
+      source: 'live',
+      status: 'done',
+      startedAt: Date.UTC(2026, 0, 2, 3, 4, 5),
+      distanceM: 0,
+      gapMs: 0,
+      pointCount: 1,
+      newSegmentIds: [],
+      updatedAt: 0,
+    };
+    const text = walkToGpx(walk, [
+      { walkId: walk.id, seq: 0, part: 0, t: walk.startedAt, lngLat: [0.002, 0.001] },
+    ]);
+    expect(parseGpx(text, parser)[0]!.walkId).toBe('walk-uuid-1');
+    // 他のアプリの GPX には無い
+    const other = parseGpx(gpx('<trk><trkseg><trkpt lat="0" lon="0"/></trkseg></trk>'), parser);
+    expect(other[0]!.walkId).toBeUndefined();
   });
 
   it('GPX でなければ GpxError', () => {

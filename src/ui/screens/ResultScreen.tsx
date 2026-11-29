@@ -142,8 +142,10 @@ export function ResultScreen() {
               +{count}
             </div>
             {before !== null && after !== null && percent !== null && (
+              // 塗りの演出の間は散歩前の値だけを出す。「0.0% → 0.0%」のように増えていないと読めるため、
+              // 矢印は数字が動き始めてから出す(演出の順番の 4)
               <p aria-label={`踏破率 ${formatPercent(before)} から ${formatPercent(after)}`}>
-                {formatPercent(before)} →{' '}
+                {reveal.done && <>{formatPercent(before)} → </>}
                 <b style={{ fontSize: smallGain ? 20 : 32 }}>{formatPercent(percent)}</b>
               </p>
             )}
