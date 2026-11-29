@@ -1,0 +1,30 @@
+:root {
+  --bg: #f4f1ea;
+  --fg: #1f2a24;
+  --muted: #5d6a62;
+  --accent: #e4572e;
+  --surface: #ffffff;
+  color-scheme: light;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  /* 地図を全面に出すアプリなので、ページ自体はスクロールさせない */
+  overflow: hidden;
+  overscroll-behavior: none;
+}

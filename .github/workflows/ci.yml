@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: 型の確認
+        run: npm run typecheck
+      - name: ESLint(層の依存方向を含む)
+        run: npm run lint
+      - name: 整形の確認
+        run: npm run format:check
+      - name: テスト
+        run: npm run coverage
+      - name: ビルド
+        run: npm run build

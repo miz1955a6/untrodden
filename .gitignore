@@ -1,0 +1,8 @@
+node_modules
+dist
+dev-dist
+coverage
+*.tsbuildinfo
+.DS_Store
+# 実データの検証用(自宅周辺の軌跡を含むため公開しない。テスト方針書)
+fixtures/walks/
