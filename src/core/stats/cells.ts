@@ -10,6 +10,8 @@ export const CELL_ZOOM = 17;
 export const MIN_CELL_LENGTH_M = 200;
 /** 残りがこの区間数以下なら「あと少し」 */
 export const NEAR_REMAINING = 3;
+/** 「未踏へ」で、あと少しのマスの未踏を選ぶときに、最寄りの未踏より遠回りしてよい長さ(m) */
+export const NEAR_CELL_DETOUR_M = 500;
 
 export type CellSegment = Pick<Segment, 'id' | 'lengthM' | 'inRange' | 'excluded' | 'coords'>;
 type ProgressOf = (segmentId: string) => SegmentProgress | undefined;

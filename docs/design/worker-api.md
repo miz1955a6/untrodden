@@ -123,6 +123,7 @@ interface Route {
   coords: LngLat[];
   lengthM: number;
   targetSegmentId: string;
+  cell?: { id: string; remaining: number }; // 行き先が「あと少し」のマスの中なら、そのマスと残りの区間数(F-10)
 }
 
 type OnProgress = (done: number, total: number) => void; // Comlink.proxy で渡す
@@ -164,7 +165,7 @@ class EngineError extends Error {
 - **deleteWalk**: 散歩に deletedAt を付け、点を消し、全体を塗り直す
 - **updateSettings**: しきい値など塗りに関わる値が変わったら塗り直す。自宅と半径は updateSettings では変えず setHome で変える(近所の判定を同時に求め直すため)。派生値(roadsRevision、progressKey)と schemaVersion は engine だけが書く。ほかの項目を渡すと INVALID\_INPUT
 - **recomputeAll**: 結果をメモリで作り切ってから 1 つのトランザクションで書く。進捗は散歩 1 件ごとに知らせる
-- **nearestUnwalked**: 取得済みのタイルの区間だけを使う。現在地の周りに区間が無ければ NO\_ROADS、2km 以内で未踏に届かなければ null
+- **nearestUnwalked**: 取得済みのタイルの区間だけを使う。現在地の周りに区間が無ければ NO\_ROADS、2km 以内で未踏に届かなければ null。「あと少し」のマスの未踏が最寄りの未踏より 500m 以内の遠回りで行けるなら、そちらを返す(機能設計書 F-08 の手順 3)
 
 ## 進捗・エラー・同時実行の規則
 

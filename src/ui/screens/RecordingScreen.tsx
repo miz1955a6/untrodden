@@ -114,7 +114,9 @@ export function RecordingScreen() {
         )}
         {guide && (
           <Banner tone="info" action={{ label: '消す', onClick: () => session.clearGuide() }}>
-            最寄りの未踏への経路({formatDistance(guide.route.lengthM)})
+            {guide.route.cell
+              ? `あと ${guide.route.cell.remaining} 区間で制覇できるマスへの経路(${formatDistance(guide.route.lengthM)})`
+              : `最寄りの未踏への経路(${formatDistance(guide.route.lengthM)})`}
           </Banner>
         )}
         {view.wakeLockFailed && (

@@ -24,7 +24,13 @@ import {
   percentOf,
   startOfWeek,
 } from '../core/stats/stats';
-import { cellStates, cellTotals, newlyConquered } from '../core/stats/cells';
+import {
+  NEAR_CELL_DETOUR_M,
+  cellOfSegment,
+  cellStates,
+  cellTotals,
+  newlyConquered,
+} from '../core/stats/cells';
 import type { Bounds } from '../core/tiles/tiles';
 import {
   expandBounds,
@@ -1288,11 +1294,50 @@ export class Engine implements EngineApi {
       2500,
     );
     const near = [...this.segs.values()].filter((e) => intersects(e.bbox, area)).map((e) => e.seg);
-    const r = searchRoute(near, from, (id) => {
+    const unwalked = (id: string) => {
       const s = this.segs.get(id)?.seg;
       return !!s && isCounted(s) && !this.progressOf(id)?.walked;
-    });
+    };
+    const r = searchRoute(near, from, unwalked);
     if (r.status === 'no-roads') throw new EngineError('NO_ROADS', 'この辺りに道がありません');
-    return r.status === 'found' ? r.route : null;
+    if (r.status !== 'found') return null;
+    return this.preferNearCell(near, from, r.route, unwalked);
+  }
+
+  /**
+   * 「あと少し」のマス(F-10)の未踏が、最寄りの未踏より 500m 以内の遠回りで行けるなら、そちらへ案内する。
+   * 近所のタイルが揃うまではマスを数えないので、最寄りの未踏のまま
+   */
+  private preferNearCell(
+    near: Segment[],
+    from: LngLat,
+    nearest: Route,
+    unwalked: (id: string) => boolean,
+  ): Route {
+    if (!this.settings.home || !this.neighborhoodReady()) return nearest;
+    const nearCells = new Map(
+      [...cellStates(this.segments(), this.progressOf).values()]
+        .filter((c) => c.near)
+        .map((c) => [c.id, c]),
+    );
+    if (nearCells.size === 0) return nearest;
+    const cellCache = new Map<string, string>();
+    const cellOf = (id: string) => {
+      let c = cellCache.get(id);
+      if (c === undefined) {
+        c = cellOfSegment(this.segs.get(id)!.seg);
+        cellCache.set(id, c);
+      }
+      return c;
+    };
+    const withCell = (route: Route): Route => {
+      const c = nearCells.get(cellOf(route.targetSegmentId));
+      return c ? { ...route, cell: { id: c.id, remaining: c.total - c.walked } } : route;
+    };
+    if (nearCells.has(cellOf(nearest.targetSegmentId))) return withCell(nearest);
+    const r = searchRoute(near, from, (id) => unwalked(id) && nearCells.has(cellOf(id)), {
+      maxRouteM: nearest.lengthM + NEAR_CELL_DETOUR_M,
+    });
+    return r.status === 'found' ? withCell(r.route) : nearest;
   }
 }

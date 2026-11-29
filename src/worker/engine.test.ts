@@ -19,6 +19,7 @@ import {
   T0,
   T1,
   tileData,
+  walkPoints,
 } from './testing/world';
 import type { World } from './testing/world';
 
@@ -646,5 +647,26 @@ describe('最寄りの未踏', () => {
     expect(route!.lengthM).toBeCloseTo(222, -1);
     await record(e, alongSecondStreet({ t0: START + DAY }));
     expect(await e.nearestUnwalked([0.0035, 0.0055])).toBeNull();
+  });
+  it('あと少しのマスの未踏が 500m 以内の遠回りで行けるなら、そちらへ案内する(F-10)', async () => {
+    const { e } = await setup();
+    await withRoads(e);
+    // 道 101 の東半分だけを歩く。東のマスが「あと少し」になる
+    await record(
+      e,
+      walkPoints(
+        [
+          [0.0055, 0.0055],
+          [0.008, 0.0055],
+        ],
+        { t0: START },
+      ),
+    );
+    const west: [number, number] = [0.0035, 0.0055];
+    const route = (await e.nearestUnwalked(west))!;
+    // 一番近い未踏は足元の 101:1-2 だが、あと少しのマスの 102 の区間を選ぶ
+    expect(route.targetSegmentId).toMatch(/^102:/);
+    expect(route.cell).toEqual({ id: expect.stringMatching(/^17\//), remaining: 1 });
+    expect(route.lengthM).toBeGreaterThan(200);
   });
 });
