@@ -61,6 +61,11 @@ interface OpenResult {
     walkId: string;
     lastSeq: number; // 「続ける」なら seq はこの次から
     lastPart: number; // 「続ける」なら part はこの +1
+    // 「続ける」で記録バーと地図の線を引き継ぐための、ここまでの値
+    startedAt: number;
+    distanceM: number;
+    track: LngLat[][]; // 続き番号ごとの軌跡
+    newSegmentIds: string[]; // ここまでに初めて塗った区間(塗った順)
   } | null;
   fixed: string[]; // 起動時点検で直したこと
   recomputed: boolean; // progressKey の不一致で塗り直したか

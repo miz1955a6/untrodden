@@ -69,6 +69,13 @@ export interface OpenResult {
     lastSeq: number;
     /** 「続ける」なら part はこの +1 */
     lastPart: number;
+    /** 「続ける」で記録バーと地図の線を引き継ぐための、ここまでの値 */
+    startedAt: number;
+    distanceM: number;
+    /** 続き番号ごとの軌跡 */
+    track: LngLat[][];
+    /** ここまでに初めて塗った区間(塗った順) */
+    newSegmentIds: string[];
   } | null;
   /** 起動時点検で直したこと */
   fixed: string[];

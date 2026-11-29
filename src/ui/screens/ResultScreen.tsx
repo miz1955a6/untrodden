@@ -81,9 +81,13 @@ function useCountUp(from: number | null, to: number | null, start: boolean): num
   return value;
 }
 
+/** 道路データが届く前に結果を出したときの添え書き。届いた分は地図と履歴に塗られる */
+const PENDING_NOTE = '届いたら自動で塗ります。塗れた区間は地図と履歴で見られます';
+
 export function ResultScreen() {
   const session = useSession();
   const result = useSessionState((s) => s.result);
+  const roadsPending = useSessionState((s) => s.resultRoadsPending);
   // 今日の軌跡を地図に出し、全体が収まるように寄せる
   const { walk } = useWalkTrack(result?.walkId, RESULT_PADDING);
   const [confirming, setConfirming] = useState(false);
@@ -115,8 +119,15 @@ export function ResultScreen() {
       <section className={styles.result} aria-label="散歩の結果">
         {count === 0 ? (
           <>
-            <div className={styles.bigNumber}>今日は知っている道を歩きました</div>
+            <div className={styles.bigNumber}>
+              {roadsPending
+                ? '道路データを取りに行っています'
+                : walk?.source === 'gpx'
+                  ? '知っている道だけの散歩でした'
+                  : '今日は知っている道を歩きました'}
+            </div>
             {summary}
+            {roadsPending && <p className={styles.sub}>{PENDING_NOTE}</p>}
           </>
         ) : (
           <>
@@ -137,6 +148,7 @@ export function ResultScreen() {
               </p>
             )}
             {summary}
+            {roadsPending && <p className={styles.sub}>{PENDING_NOTE}</p>}
             {reveal.done && streets.length > 0 && (
               <ul className={styles.streets}>
                 {streets.slice(0, MAX_STREETS).map((s) => (

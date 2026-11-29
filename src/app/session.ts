@@ -13,6 +13,7 @@ import type {
   HomeSummary,
   ImportedWalk,
   ImportResult,
+  OpenResult,
   Route,
   Stats,
   TileId,
@@ -58,6 +59,9 @@ export interface RoadsProgress {
 }
 
 /** 記録中の画面に出す値(S-02 の記録バーと地図) */
+/** 記録中のまま残った散歩(D-01)。「続ける」で記録バーと地図の線を引き継ぐ */
+export type Orphan = NonNullable<OpenResult['recording']>;
+
 export interface RecordingView {
   startedAt: number;
   distanceM: number;
@@ -83,8 +87,10 @@ export interface SessionState {
   rec: RecState;
   recording: RecordingView | null;
   /** 記録中のまま残った散歩(D-01) */
-  orphan: { walkId: string; lastSeq: number; lastPart: number } | null;
+  orphan: Orphan | null;
   result: WalkResult | null;
+  /** 結果を出した時点で、この散歩の辺りの道路データがまだ届いていない(届いたら塗る) */
+  resultRoadsPending: boolean;
   /** 塗り直しの進捗(読み込みと「塗りをすべて計算し直す」)。していなければ null */
   recompute: { done: number; total: number } | null;
   /** 結果の演出で、まだ塗っていないように見せる区間(順に減らして塗っていく) */
@@ -132,6 +138,7 @@ export function initialSession(): SessionState {
     recording: null,
     orphan: null,
     result: null,
+    resultRoadsPending: false,
     recompute: null,
     hold: null,
     highlight: null,
@@ -222,7 +229,8 @@ export class Session {
       const o = await this.deps.engine.open();
       this.set({ home: o.home, phase: o.home ? 'home' : 'setup' });
       if (o.recording) {
-        this.recorder.foundOrphan(o.recording);
+        const { walkId, lastSeq, lastPart } = o.recording;
+        this.recorder.foundOrphan({ walkId, lastSeq, lastPart });
         this.set({ orphan: o.recording });
       }
       if (o.wantedTiles.length > 0) void this.requestTiles(o.wantedTiles);
@@ -318,17 +326,18 @@ export class Session {
 
   // ---- 記録(S-02) ----
 
-  private beginRecordingView(startedAt: number): void {
-    this.lastSeq = -1;
-    this.lastPart = null;
+  /** 記録の表示を始める。from を渡したら(D-01「続ける」)、そこまでの値と軌跡を引き継ぐ */
+  private beginRecordingView(startedAt: number, from?: Orphan): void {
+    this.lastSeq = from?.lastSeq ?? -1;
+    this.lastPart = from ? from.lastPart : null;
     this.set({
       phase: 'recording',
       orphan: null,
       recording: {
-        startedAt,
-        distanceM: 0,
-        track: [],
-        newSegmentIds: [],
+        startedAt: from?.startedAt ?? startedAt,
+        distanceM: from?.distanceM ?? 0,
+        track: from ? from.track.map((part) => [...part]) : [],
+        newSegmentIds: from ? [...from.newSegmentIds] : [],
         lastFix: null,
         wakeLockFailed: false,
         roadsPending: false,
@@ -351,9 +360,7 @@ export class Session {
   /** D-01「続ける」 */
   async resume(): Promise<void> {
     if (!this.state.orphan) return;
-    const o = this.state.orphan;
-    this.beginRecordingView(this.now());
-    this.lastSeq = o.lastSeq;
+    this.beginRecordingView(this.now(), this.state.orphan);
     await this.recorder.resume();
   }
 
@@ -427,13 +434,20 @@ export class Session {
   /** 長押しで終了、または D-01「終了して保存」 */
   async finish(): Promise<void> {
     try {
+      const roadsPending = this.state.recording?.roadsPending ?? false;
       const result = await this.recorder.finish();
       this.bump('progressVersion');
       await this.refreshStats();
       // 歩いた後の経路は古いので消す
       this.set({ guide: null });
       if (result) {
-        this.set({ phase: 'result', result, recording: null, orphan: null });
+        this.set({
+          phase: 'result',
+          result,
+          resultRoadsPending: roadsPending,
+          recording: null,
+          orphan: null,
+        });
       } else {
         this.recorder.reset();
         this.set({ phase: 'home', recording: null, orphan: null });
@@ -541,7 +555,11 @@ export class Session {
     if (res.missingTiles.length > 0) void this.requestTiles(res.missingTiles);
     const gpxOnly = mode === 'add' && items.every((it) => it.source === 'gpx');
     if (res.result && gpxOnly && this.state.phase === 'home') {
-      this.set({ phase: 'result', result: res.result });
+      this.set({
+        phase: 'result',
+        result: res.result,
+        resultRoadsPending: res.missingTiles.length > 0,
+      });
     }
     return res;
   }
@@ -602,6 +620,6 @@ export class Session {
   /** S-03 を閉じる */
   closeResult(): void {
     this.recorder.reset();
-    this.set({ phase: 'home', result: null, hold: null });
+    this.set({ phase: 'home', result: null, resultRoadsPending: false, hold: null });
   }
 }
