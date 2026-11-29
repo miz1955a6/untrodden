@@ -41,5 +41,5 @@
 
 .blocking {
   z-index: 45;
-  background: rgb(244 241 234 / 70%);
+  background: var(--veil);
 }

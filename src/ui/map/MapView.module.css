@@ -2,3 +2,27 @@
   position: absolute;
   inset: 0;
 }
+
+.popup :global(.maplibregl-popup-content) {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.popup :global(.maplibregl-popup-tip) {
+  border-top-color: var(--surface);
+  border-bottom-color: var(--surface);
+}
+
+/* 出典の表示も画面の配色に合わせる */
+.map :global(.maplibregl-ctrl.maplibregl-ctrl-attrib) {
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.map :global(.maplibregl-ctrl-attrib a) {
+  color: var(--muted);
+}

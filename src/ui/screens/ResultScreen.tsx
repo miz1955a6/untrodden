@@ -9,13 +9,65 @@ import styles from './screens.module.css';
 
 const COUNT_UP_MS = 1_500;
 const MAX_STREETS = 3;
+const NO_IDS: string[] = [];
 const RESULT_PADDING = { top: 80, bottom: 320, left: 40, right: 40 };
 
-/** 踏破率を散歩前から散歩後へ動かす(「動きを減らす」なら最後の値だけ) */
-function useCountUp(from: number | null, to: number | null): number | null {
+/** 地図を寄せ終わるのを待ってから塗り始める */
+const REVEAL_DELAY_MS = 600;
+/** 新しい区間をすべて塗り終えるまでの長さの上限 */
+const REVEAL_TOTAL_MS = 2_500;
+/** 1 区間ずつの間隔(区間が多いときは 1 回に複数塗って全体を上限に収める) */
+const REVEAL_STEP_MS = { min: 60, max: 400 };
+
+/**
+ * 新しく塗れた区間を、歩いた順に端から塗っていく(画面設計書 S-03「演出の順番」の 3)。
+ * 「動きを減らす」か新しい区間が無ければ、最初から塗り終えた状態にする。画面を触ると飛ばせる
+ */
+function usePaintReveal(ids: readonly string[]): { done: boolean } {
+  const session = useSession();
+  const [done, setDone] = useState(() => ids.length === 0 || prefersReducedMotion());
+  useEffect(() => {
+    if (done) return;
+    session.holdSegments([...ids]);
+    const stepMs = Math.min(
+      REVEAL_STEP_MS.max,
+      Math.max(REVEAL_STEP_MS.min, REVEAL_TOTAL_MS / ids.length),
+    );
+    const perStep = Math.max(1, Math.ceil(ids.length / (REVEAL_TOTAL_MS / stepMs)));
+    let shown = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const step = () => {
+      shown += perStep;
+      if (shown >= ids.length) {
+        session.holdSegments(null);
+        setDone(true);
+        return;
+      }
+      session.holdSegments(ids.slice(shown));
+      timer = setTimeout(step, stepMs);
+    };
+    timer = setTimeout(step, REVEAL_DELAY_MS);
+    // 画面のどこかを触ったら演出を飛ばす
+    const skipNow = () => {
+      clearTimeout(timer);
+      session.holdSegments(null);
+      setDone(true);
+    };
+    window.addEventListener('pointerdown', skipNow, { once: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointerdown', skipNow);
+      session.holdSegments(null);
+    };
+  }, [session, ids, done]);
+  return { done };
+}
+
+/** 踏破率を散歩前から散歩後へ動かす(「動きを減らす」なら最後の値だけ)。start まで散歩前のまま */
+function useCountUp(from: number | null, to: number | null, start: boolean): number | null {
   const [value, setValue] = useState(() => (prefersReducedMotion() ? to : from));
   useEffect(() => {
-    if (from === null || to === null || prefersReducedMotion()) return;
+    if (!start || from === null || to === null || prefersReducedMotion()) return;
     const t0 = performance.now();
     let raf = 0;
     const tick = () => {
@@ -25,7 +77,7 @@ function useCountUp(from: number | null, to: number | null): number | null {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [from, to]);
+  }, [from, to, start]);
   return value;
 }
 
@@ -36,7 +88,12 @@ export function ResultScreen() {
   const { walk } = useWalkTrack(result?.walkId, RESULT_PADDING);
   const [confirming, setConfirming] = useState(false);
 
-  const percent = useCountUp(result?.percentBefore ?? null, result?.percentAfter ?? null);
+  const reveal = usePaintReveal(result?.newSegmentIds ?? NO_IDS);
+  const percent = useCountUp(
+    result?.percentBefore ?? null,
+    result?.percentAfter ?? null,
+    reveal.done,
+  );
   if (!result) return null;
 
   const count = result.newSegmentIds.length;
@@ -63,7 +120,7 @@ export function ResultScreen() {
           </>
         ) : (
           <>
-            {result.milestone !== undefined && (
+            {reveal.done && result.milestone !== undefined && (
               <p className={styles.milestone}>{result.milestone}% 達成</p>
             )}
             <h2>新しく塗った区間</h2>
@@ -77,7 +134,7 @@ export function ResultScreen() {
               </p>
             )}
             {summary}
-            {streets.length > 0 && (
+            {reveal.done && streets.length > 0 && (
               <ul className={styles.streets}>
                 {streets.slice(0, MAX_STREETS).map((s) => (
                   <li key={s}>{s} 初踏破</li>

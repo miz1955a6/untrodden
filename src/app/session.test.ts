@@ -395,3 +395,13 @@ describe('設定とデータ(S-05)', () => {
     expect(await s.session.persistStorage()).toBe(true);
   });
 });
+
+describe('結果の演出', () => {
+  it('塗る前に見せる区間を持ち、結果を閉じると戻す', async () => {
+    const s = await ready();
+    s.session.holdSegments(['101:1-2']);
+    expect(s.session.state.hold).toEqual(['101:1-2']);
+    s.session.closeResult();
+    expect(s.session.state.hold).toBeNull();
+  });
+});
