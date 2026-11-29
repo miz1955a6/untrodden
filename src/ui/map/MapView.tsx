@@ -19,6 +19,7 @@ import {
   setSource,
   trackLines,
 } from './geojson';
+import { cellInfo, readCells } from './cells';
 import { darkStyle } from './darkStyle';
 import { addPaintLayers } from './layers';
 import { segmentInfo } from './segmentInfo';
@@ -60,6 +61,9 @@ export function MapView({ onMap }: { onMap: (map: MlMap | null) => void }) {
   const fix = useSessionState((s) => s.recording?.lastFix ?? null);
   const hold = useSessionState((s) => s.hold);
   const guide = useSessionState((s) => s.guide);
+  const cellsReady = useSessionState((s) => s.stats?.cells != null);
+  const newCells = useSessionState((s) => s.result?.newCells ?? NO_IDS);
+  const holding = useSessionState((s) => s.hold !== null);
   const today = useSessionState(
     (s) => s.highlight ?? s.result?.newSegmentIds ?? s.recording?.newSegmentIds ?? NO_IDS,
   );
@@ -118,8 +122,21 @@ export function MapView({ onMap }: { onMap: (map: MlMap | null) => void }) {
       const f = map.queryRenderedFeatures(e.point, { layers: ['segments-hit'] })[0];
       popup?.remove();
       popup = null;
-      if (!f || typeof f.id !== 'string') return;
-      const info = await segmentInfo(db, f.id);
+      let info: HTMLElement | null = null;
+      if (f && typeof f.id === 'string') {
+        info = await segmentInfo(db, f.id);
+      } else {
+        // 区間の無い所はマスの状態(F-10)
+        const c = map.queryRenderedFeatures(e.point, { layers: ['cells-fill'] })[0]?.properties;
+        if (c) {
+          info = cellInfo({
+            total: Number(c.total),
+            walked: Number(c.walked),
+            conquered: c.conquered === true,
+            conqueredAt: typeof c.conqueredAt === 'number' ? c.conqueredAt : null,
+          });
+        }
+      }
       if (!info) return;
       popup = new Popup({ closeButton: false, maxWidth: '240px', className: styles.popup })
         .setLngLat(e.lngLat)
@@ -190,6 +207,23 @@ export function MapView({ onMap }: { onMap: (map: MlMap | null) => void }) {
     }
     holdRef.current = hold;
   }, [map, hold, styleVersion]);
+
+  // 区画の制覇(F-10)。近所のタイルが揃うまでは出さない。
+  // 結果の画面では、今日制覇したマスを塗りの演出の間は隠し、終わったら光らせる
+  const cellSeq = useRef(0);
+  useEffect(() => {
+    if (!map || styleVersion === 0) return;
+    const mine = ++cellSeq.current;
+    void (async () => {
+      const fc = cellsReady ? await readCells(db) : EMPTY;
+      if (mine !== cellSeq.current) return;
+      setSource(map, 'cells', fc);
+      map.removeFeatureState({ source: 'cells' });
+      for (const id of newCells) {
+        map.setFeatureState({ source: 'cells', id }, { pending: holding, fresh: !holding });
+      }
+    })();
+  }, [map, db, roadsVersion, progressVersion, styleVersion, cellsReady, newCells, holding]);
 
   // 今日の軌跡
   useEffect(() => {

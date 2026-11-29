@@ -180,6 +180,11 @@ export function HomeScreen() {
               <li>
                 近所: {formatKm(stats.walkedLengthM)} / {formatKm(stats.totalLengthM)}
               </li>
+              {stats.cells && (
+                <li>
+                  制覇したマス: {stats.cells.conquered} / {stats.cells.total}
+                </li>
+              )}
               <li>
                 近所の外: {stats.outside.walkedSegments} 区間、
                 {formatKm(stats.outside.walkedLengthM)}

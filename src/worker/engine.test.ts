@@ -234,6 +234,8 @@ describe('記録', () => {
       percentAfter: 50,
       firstNamedStreets: ['一番通り'],
       milestone: 50,
+      // 道 101 を歩き切ったマスを制覇した(F-10)
+      newCells: ['17/65537/65533'],
     });
     const walk = (await db.walks.get(walkId))!;
     expect(walk.status).toBe('done');
@@ -242,6 +244,8 @@ describe('記録', () => {
     const stats = await e.getStats();
     expect(stats).toMatchObject({ percent: 50, newSegmentsThisWeek: 2 });
     expect(stats.outside).toEqual({ walkedSegments: 0, walkedLengthM: 0 });
+    expect(stats.cells!.conquered).toBe(1);
+    expect(stats.cells!.total).toBeGreaterThan(1);
   });
 
   it('I-01 同じ seq の点を 2 回送っても、点も塗りも二重にならない', async () => {
