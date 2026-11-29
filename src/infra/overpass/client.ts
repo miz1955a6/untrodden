@@ -1,13 +1,23 @@
 // Overpass から 1 タイル分の応答を取る(外部データ仕様書「制限と失敗時」が正)。
-// 混雑(429 / 502 / 503 / 504)、通信の失敗、応答待ちの打ち切りは、5 秒・15 秒空けて 2 回までやり直す。
+// 混雑(429 / 502 / 503 / 504、または処理が上限に達したと書かれた応答)、通信の失敗、応答待ちの打ち切りは、
+// 5 秒・15 秒空けて 2 回までやり直す。
 // やり直すたびに宛先を次の公開インスタンスに替える
 import { buildTileQuery, DEFAULT_OVERPASS_ENDPOINT, FALLBACK_OVERPASS_ENDPOINTS } from './query';
 
 /** やり直すまでの待ち時間(ms) */
 export const RETRY_DELAYS_MS = [5_000, 15_000] as const;
 
-/** 1 回の問い合わせで応答を待つ上限(ms)。サーバー側の上限(25 秒)に通信の分を足す */
-export const REQUEST_TIMEOUT_MS = 35_000;
+/**
+ * 1 回の問い合わせで応答を待つ上限(ms)。混んだサーバーは処理の順番が来るまで問い合わせを待たせるため、
+ * サーバー側の上限(20 秒)に、順番待ち(混雑時に 30 秒台の実測)と通信の分を足す
+ */
+export const REQUEST_TIMEOUT_MS = 90_000;
+
+/**
+ * Overpass は処理が時間やメモリの上限に達すると、200 のまま途中までの応答に remark を付けて返す。
+ * 欠けた道路データを取得済みにしないよう、混雑と同じ扱いでやり直す
+ */
+const RUNTIME_ERROR = /"remark"\s*:\s*"runtime error/;
 
 const RETRYABLE = new Set([429, 502, 503, 504]);
 
@@ -92,7 +102,13 @@ async function fetchOnce(
       throw new OverpassError(kind, `Overpass が ${res.status} を返しました`, res.status);
     }
     // 本文の受け取り中に止まっても打ち切れるよう、ここまで時間を数える
-    return await res.arrayBuffer();
+    const buf = await res.arrayBuffer();
+    // remark は応答の最後に付く。全体を文字にしないよう、末尾だけを見る
+    const tail = new TextDecoder().decode(buf.slice(Math.max(0, buf.byteLength - 4096)));
+    if (RUNTIME_ERROR.test(tail)) {
+      throw new OverpassError('busy', 'Overpass の処理が上限に達しました(応答が途中までです)');
+    }
+    return buf;
   } catch (e) {
     if (e instanceof OverpassError) throw e;
     if (timedOut)
