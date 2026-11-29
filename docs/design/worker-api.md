@@ -4,13 +4,13 @@
 
 メインスレッドと Web Worker(engine)の間は、Comlink で公開する型付きの関数呼び出しだけでやり取りします。生の postMessage は使いません。型は src/worker/engine.api.ts に置き、両側が同じ型を import します。
 
-| 方針                 | 内容                                                                                                                                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 小さく渡す           | 境界を越えるのは点のまとまり、区間 ID、集計値、経路の形だけ。区間の形や塗りの全体は両側が IndexedDB から読む                                                                                                       |
-| 保存は Worker が行う | IndexedDB への書き込みは軌跡の点も含めてすべて Worker だけが行い、メイン側は読むだけ(書き手が 1 つなので食い違いが起きない)。メイン側は返事が来るまで点をメモリに残し、Worker が落ちたら送り直す                   |
-| すべて非同期         | 関数はすべて Promise を返す。メイン側は待つ間も画面を止めない                                                                                                                                                      |
-| 無状態に近づける     | Worker がメモリに持つのは近所と処理中の散歩が掛かるタイルのグラフと索引、記録中の散歩の作業中の並びだけ。Worker が落ちても IndexedDB から復元できる                                                                |
-| 版を合わせる         | 最初の呼び出し hello() で API の版を確かめる。不一致なら再読み込みを促す(PWA の更新直後の食い違い対策)。版を上げるのは既存の関数の引数・戻り値・意味を変えたときだけで、関数や省略可能な項目を足すだけなら上げない |
+| 方針                 | 内容                                                                                                                                                                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 小さく渡す           | 境界を越えるのは点のまとまり、区間 ID、集計値、経路の形だけ。区間の形や塗りの全体は両側が IndexedDB から読む                                                                                                                                                |
+| 保存は Worker が行う | IndexedDB への書き込みは軌跡の点も含めてすべて Worker だけが行い、メイン側は読むだけ(書き手が 1 つなので食い違いが起きない)。メイン側は返事が来るまで点をメモリに残し、Worker が落ちたら送り直す                                                            |
+| すべて非同期         | 関数はすべて Promise を返す。メイン側は待つ間も画面を止めない                                                                                                                                                                                               |
+| 無状態に近づける     | Worker がメモリに持つのは、取得済みの区間とその外接矩形、塗りの状態、記録中の散歩の点だけ(数万区間で数 MB)。当てはめの索引は散歩ごとにその範囲の区間から作る。Worker が落ちても IndexedDB から復元できる                                                    |
+| 版を合わせる         | 最初の呼び出し hello(メイン側の版) で API の版を確かめる。不一致なら VERSION\_MISMATCH が返るので再読み込みを促す(PWA の更新直後の食い違い対策)。版を上げるのは既存の関数の引数・戻り値・意味を変えたときだけで、関数や省略可能な項目を足すだけなら上げない |
 
 ## 共通の型
 
@@ -111,8 +111,8 @@ interface Stats {
 interface WalkResult {
   walkId: string;
   newSegmentIds: string[]; // 歩いた順
-  percentBefore: number; // この散歩が初めて塗った区間を除いた踏破率
-  percentAfter: number;
+  percentBefore: number | null; // この散歩が初めて塗った区間を除いた踏破率。自宅が未設定か近所のタイルが揃うまでは null
+  percentAfter: number | null;
   firstNamedStreets: string[];
   milestone?: number; // 超えた節目(5 の倍数)
 }
@@ -136,7 +136,7 @@ class EngineError extends Error {
 
 | 関数            | 入力                                                                                                 | 出力                         | 書き込むテーブル                                                                      | 機能         |
 | --------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------- | ------------ |
-| hello           | —                                                                                                    | { apiVersion }               | —                                                                                     | 共通         |
+| hello           | expectedVersion?(メイン側の版)                                                                       | { apiVersion }               | —                                                                                     | 共通         |
 | open            | —                                                                                                    | OpenResult                   | 点検で直したもの、塗り直し                                                            | 起動、整合性 |
 | setHome         | home: LngLat、radiusM                                                                                | SetHomeResult                | settings(home、radiusM)、tiles(足りないものを取得待ちに)、segments(inRange、excluded) | F-01         |
 | addTiles        | tiles: TileData\[\](転送)、onProgress?                                                               | AddTilesResult               | tiles、segments、settings(roadsRevision)、segmentProgress、walks                      | F-01、F-06   |
@@ -145,7 +145,7 @@ class EngineError extends Error {
 | finishWalk      | walkId                                                                                               | WalkResult または null(破棄) | walks、segmentProgress                                                                | F-02〜F-04   |
 | importWalks     | items: ImportedWalk\[\]、mode: 'add' または 'replace'、settings?: Settings('replace' のときだけ使う) | ImportResult                 | walks、trackPoints、settings('replace' のみ)、segmentProgress                         | F-05、F-07   |
 | deleteWalk      | walkId                                                                                               | void                         | walks、trackPoints、segmentProgress                                                   | F-06         |
-| updateSettings  | patch: Partial\<Settings>                                                                            | void                         | settings(塗りに関わる値なら segmentProgress も)                                       | F-06         |
+| updateSettings  | patch: walkedThreshold と lastExportedAt だけ                                                        | void                         | settings(塗りに関わる値なら segmentProgress も)                                       | F-06         |
 | recomputeAll    | onProgress                                                                                           | void                         | segmentProgress、walks                                                                | F-06         |
 | getStats        | —                                                                                                    | Stats                        | —                                                                                     | F-04         |
 | nearestUnwalked | from: LngLat                                                                                         | Route または null            | —                                                                                     | F-08         |
@@ -160,7 +160,7 @@ class EngineError extends Error {
 - **finishWalk**: 塗りを確定し、distanceM、endedAt、newSegmentIds、status = done を同じトランザクションで書く。点が 2 つ未満なら散歩を消し、塗った区間も戻して null を返す
 - **importWalks**: GPX とバックアップの共通の入口。軌跡が通る未取得のタイルは取得待ちにして missingTiles で返す(塗りはタイルが届いたときの addTiles で追いつく)。sourceHash が同じ GPX は飛ばし、同じ UUID は updatedAt が新しい方を残して(削除の印も同じ扱い)、元データを保存する。加えた散歩が既存のどれよりも新しければ塗り足し、古いものを含めば全体を塗り直す(firstWalkId と newSegmentIds は処理の順番で決まるため)。'replace' は元データを丸ごと入れ替えてから塗り直す
 - **deleteWalk**: 散歩に deletedAt を付け、点を消し、全体を塗り直す
-- **updateSettings**: しきい値など塗りに関わる値が変わったら塗り直す。自宅と半径は updateSettings では変えず setHome で変える(近所の判定を同時に求め直すため)
+- **updateSettings**: しきい値など塗りに関わる値が変わったら塗り直す。自宅と半径は updateSettings では変えず setHome で変える(近所の判定を同時に求め直すため)。派生値(roadsRevision、progressKey)と schemaVersion は engine だけが書く。ほかの項目を渡すと INVALID\_INPUT
 - **recomputeAll**: 結果をメモリで作り切ってから 1 つのトランザクションで書く。進捗は散歩 1 件ごとに知らせる
 - **nearestUnwalked**: 取得済みのタイルの区間だけを使う。現在地の周りに区間が無ければ NO\_ROADS、2km 以内で未踏に届かなければ null
 
@@ -168,8 +168,8 @@ class EngineError extends Error {
 
 **同時実行**
 
-- 書き込みを伴う関数は Worker 内の 1 本の待ち行列で順番に処理する。読むだけの関数(hello、getStats、nearestUnwalked)はいつでも即座に返す
-- addTiles と recomputeAll の実行中に、appendPoints と addTiles 以外の書き込みを伴う関数が呼ばれたら BUSY を返す。appendPoints は点だけを先に保存し、addTiles は待ち行列に並ぶ
+- 書き込みを伴う関数は Worker 内の 1 本の待ち行列で順番に処理する。書き込みはどれも 6 つのテーブルをまとめた 1 つのトランザクションで行い、失敗したら engine はメモリの状態を保存内容から読み直して DB\_FAILED を返す。読むだけの関数(hello、getStats、nearestUnwalked)はいつでも即座に返す
+- addTiles と recomputeAll の実行中に、startWalk・appendPoints・addTiles 以外の書き込みを伴う関数が呼ばれたら BUSY を返す。startWalk と appendPoints は別の短い待ち行列で散歩と点だけを先に保存し(取得や再計算の最中でも記録を始められるように)、重い処理の終わりに engine が記録中の散歩の塗りを追いつかせる。addTiles は待ち行列に並ぶ
 - 記録中も addTiles は受け付ける(初めての場所で歩きながら塗るため)。近所の変更・道路の取り直し・再計算・読み込みは画面側で押せなくする(S-05 の項目を無効化)
 
 **進捗**: recomputeAll と addTiles は onProgress(done, total) を呼ぶ。画面への反映は 200ms に 1 回までに間引く。

@@ -22,10 +22,10 @@
 | eslint-plugin-react-hooks  | 7.1                   | React のフックの使い方の検査                         |
 | Prettier                   | 3.10                  | 整形のぶれをなくす(CI では確認だけ)                  |
 | Vitest                     | 5.1                   | 単体テストと結合テスト                               |
-| @vitest/coverage-v8        | 5.1                   | core の網羅率の計測としきい値                        |
+| @vitest/coverage-v8        | 5.1                   | core・worker・db の網羅率の計測としきい値            |
 | Vite + vite-plugin-pwa     | 8.4 / 2.0             | 本番ビルド。ビルドが通ることも検査の一部             |
 | GitHub Actions             | —                     | CI と GitHub Pages への公開                          |
-| fake-indexeddb(予定)       | —                     | Worker と保存の結合テストで IndexedDB の代わりに使う |
+| fake-indexeddb             | 6.2                   | Worker と保存の結合テストで IndexedDB の代わりに使う |
 | Playwright(予定)           | —                     | 画面テスト(MVP の後、必要になったら)                 |
 
 Node.js の版は `.nvmrc`(22)で固定し、CI も同じ版を使います。依存は `npm ci` で `package-lock.json` のとおりに入れます。
@@ -40,7 +40,7 @@ PR と main への push のたびに、次を上から順に実行します。
 | 2   | `npm run typecheck`    | 型の誤りがない(`tsc -b`)                        |
 | 3   | `npm run lint`         | ESLint の誤りがなく、層の依存方向が守られている |
 | 4   | `npm run format:check` | すべてのファイルが Prettier の整形どおり        |
-| 5   | `npm run coverage`     | テストがすべて通り、core の網羅率が行 90% 以上  |
+| 5   | `npm run coverage`     | テストがすべて通り、網羅率が行 90% 以上         |
 | 6   | `npm run build`        | 本番ビルドと Service Worker の生成が通る        |
 
 公開の `deploy.yml` も、ビルドの前に 2〜5 を同じように実行します。
@@ -65,33 +65,40 @@ PR と main への push のたびに、次を上から順に実行します。
 
 ### 単体テスト(core)— 実装済み
 
-| 対象                     | テストファイル                      | 方針書との対応                     |
-| ------------------------ | ----------------------------------- | ---------------------------------- |
-| 距離(ハバーサイン)       | `core/geo/haversine.test.ts`        | —                                  |
-| 局所平面への変換         | `core/geo/projection.test.ts`       | 「緯度経度への変換は専用のテスト」 |
-| 点の整理                 | `core/track/filter.test.ts`         | U-08 の部品                        |
-| 測点づくり               | `core/match/sample.test.ts`         | U-09 の部品                        |
-| 垂線の足、当てはめ、索引 | `core/match/matcher.test.ts` ほか   | U-02、U-03、U-10 の部品            |
-| 塗り判定の確認項目       | `core/coverage/painting.test.ts`    | **U-01〜U-10**                     |
-| 通過区間の統合           | `core/coverage/intervals.test.ts`   | 「通過区間の統合」                 |
-| 再計算の決定性           | `core/coverage/determinism.test.ts` | 「再計算の決定性」                 |
-| タイルの計算             | `core/tiles/tiles.test.ts`          | 「タイル(core/tiles)」             |
-| 道路の分割と区間 ID      | `core/road/split.test.ts`           | 「道路の分割」「タイルの境目」     |
-| 連結成分と近所の判定     | `core/road/neighborhood.test.ts`    | 「連結成分」                       |
+| 対象                       | テストファイル                      | 方針書との対応                     |
+| -------------------------- | ----------------------------------- | ---------------------------------- |
+| 距離(ハバーサイン)         | `core/geo/haversine.test.ts`        | —                                  |
+| 局所平面への変換           | `core/geo/projection.test.ts`       | 「緯度経度への変換は専用のテスト」 |
+| 点の整理                   | `core/track/filter.test.ts`         | U-08 の部品                        |
+| 測点づくり                 | `core/match/sample.test.ts`         | U-09 の部品                        |
+| 垂線の足、当てはめ、索引   | `core/match/matcher.test.ts` ほか   | U-02、U-03、U-10 の部品            |
+| 塗り判定の確認項目         | `core/coverage/painting.test.ts`    | **U-01〜U-10**                     |
+| 通過区間の統合             | `core/coverage/intervals.test.ts`   | 「通過区間の統合」                 |
+| 再計算の決定性             | `core/coverage/determinism.test.ts` | 「再計算の決定性」                 |
+| タイルの計算               | `core/tiles/tiles.test.ts`          | 「タイル(core/tiles)」             |
+| 道路の分割と区間 ID        | `core/road/split.test.ts`           | 「道路の分割」「タイルの境目」     |
+| 連結成分と近所の判定       | `core/road/neighborhood.test.ts`    | 「連結成分」                       |
+| 踏破率・節目・初踏破の通り | `core/stats/stats.test.ts`          | F-04                               |
+| 最短経路(ダイクストラ)     | `core/graph/route.test.ts`          | 「最短経路」                       |
 
 テストの座標は手作りの局所平面(m)か、経度 0・緯度 0 付近や海の上などの架空の点だけを使います。
 
 ### 単体テスト(core)— これから
 
-| 対象                       | 方針書との対応         | 入れる PR(予定) |
-| -------------------------- | ---------------------- | --------------- |
-| 踏破率・節目・初踏破の通り | F-04                   | 集計の core     |
-| 最短経路(ダイクストラ)     | 「最短経路」           | F-08 の core    |
-| 記録の状態の reducer       | 機能設計書「状態遷移」 | app の記録      |
+| 対象                 | 方針書との対応         | 入れる PR(予定) |
+| -------------------- | ---------------------- | --------------- |
+| 記録の状態の reducer | 機能設計書「状態遷移」 | app の記録      |
 
-### 結合テスト(Worker と保存)— これから
+### 結合テスト(Worker と保存)— 実装済み(I-09 を除く)
 
-Worker の公開関数を、fake-indexeddb の上で本物の Dexie と一緒に呼びます。方針書の **I-01〜I-21** をすべてここで書きます(Worker と保存の PR から)。Overpass は保存しておいた応答を返す偽の fetch に置き換え、429 / 504 のときの再試行も確かめます。
+`worker/engine.test.ts` で、Worker の公開関数を fake-indexeddb の上で本物の Dexie と一緒に直接呼びます(Worker は立ち上げない)。道路データは `worker/testing/world.ts` の架空の道路網(経度 0・緯度 0 のすぐ北東)から、Overpass の応答と同じ形を作って渡します。
+
+| 方針書の番号                    | 状態                                                                |
+| ------------------------------- | ------------------------------------------------------------------- |
+| I-01〜I-08、I-10〜I-21          | 実装済み                                                            |
+| I-09(古い schemaVersion の移行) | テーブルの形がまだ 1 版だけなので、形を変える PR で移行と一緒に書く |
+
+Overpass への問い合わせ(偽の fetch で 429 / 504 の再試行を確かめるもの)は、取得を担う app/roads の PR で書きます。
 
 ### 実データでの検証 — これから
 
@@ -111,7 +118,7 @@ Playwright で位置情報を偽装し、初回設定・記録・結果の主な
 | 項目                   | 基準                               | 守る仕組み           | 状態     |
 | ---------------------- | ---------------------------------- | -------------------- | -------- |
 | 単体テストと結合テスト | すべて通る                         | CI 手順 5            | 実装済み |
-| core の網羅率          | 行の 90% 以上                      | CI 手順 5 のしきい値 | 実装済み |
+| core の網羅率          | 行の 90% 以上(worker と db も同じ) | CI 手順 5 のしきい値 | 実装済み |
 | 型・lint・整形         | 誤りなし                           | CI 手順 2〜4         | 実装済み |
 | 誤塗り率               | 全件の合計で 2% 以下               | `verify:walks`(手元) | これから |
 | 取りこぼし率           | 全件の合計で 10% 以下              | `verify:walks`(手元) | これから |

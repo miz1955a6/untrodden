@@ -363,16 +363,16 @@ stateDiagram-v2
 
 ## データ設計
 
-軌跡(walks、trackPoints)と設定だけが元データで、道路(tiles、segments)は取り直せ、塗り(segmentProgress)は計算し直せます。IndexedDB に Dexie.js で 6 つのテーブルを作ります。
+軌跡(walks、trackPoints)と設定だけが元データで、道路(tiles、segments)は取り直せ、塗り(segmentProgress)は計算し直せます。IndexedDB に Dexie.js で 6 つのテーブルを作ります。真偽値(inRange、walked)は IndexedDB の索引に使えないため、索引を張らずに engine がメモリで絞り込みます。
 
-| テーブル        | 主キー         | 索引                | 種類         | バックアップ |
-| --------------- | -------------- | ------------------- | ------------ | ------------ |
-| walks           | id             | startedAt、status   | 元データ     | 含める       |
-| trackPoints     | \[walkId+seq\] | walkId              | 元データ     | 含める       |
-| settings        | key            | —                   | 元データ     | 含める       |
-| tiles           | id             | status              | 取り直せる   | 含めない     |
-| segments        | id             | wayId、inRange      | 取り直せる   | 含めない     |
-| segmentProgress | segmentId      | walked、firstWalkId | 計算し直せる | 含めない     |
+| テーブル        | 主キー         | 索引              | 種類         | バックアップ |
+| --------------- | -------------- | ----------------- | ------------ | ------------ |
+| walks           | id             | startedAt、status | 元データ     | 含める       |
+| trackPoints     | \[walkId+seq\] | walkId            | 元データ     | 含める       |
+| settings        | key            | —                 | 元データ     | 含める       |
+| tiles           | id             | status            | 取り直せる   | 含めない     |
+| segments        | id             | wayId             | 取り直せる   | 含めない     |
+| segmentProgress | segmentId      | firstWalkId       | 計算し直せる | 含めない     |
 
 **ER 図**
 
