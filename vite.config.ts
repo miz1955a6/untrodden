@@ -11,6 +11,10 @@ const themeColor = '#f4f1ea';
 
 export default defineConfig({
   base,
+  build: {
+    // MapLibre だけで約 800KB ある。ホーム画面版は Service Worker が保存するので分けない
+    chunkSizeWarningLimit: 1_600,
+  },
   plugins: [
     react(),
     VitePWA({
@@ -36,7 +40,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,webmanifest}'],
         // 背景地図のタイルのキャッシュ(見た分だけ、上限あり)は地図を入れる PR で足す
       },
     }),

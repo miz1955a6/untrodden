@@ -1,17 +1,60 @@
+import { useState } from 'react';
+import type { Map as MlMap } from 'maplibre-gl';
 import styles from './App.module.css';
+import { MapContext } from './map/MapContext';
+import { MapView } from './map/MapView';
+import { Toast } from './parts/Toast';
+import { HomeScreen } from './screens/HomeScreen';
+import { RecordingScreen } from './screens/RecordingScreen';
+import { ResultScreen } from './screens/ResultScreen';
+import { ResumeDialog } from './screens/ResumeDialog';
+import { SetupScreen } from './screens/SetupScreen';
+import { useSessionState } from './session';
 import { UpdatePrompt } from './UpdatePrompt';
-import { isStandalone } from './standalone';
 
-// 雛形の仮画面。地図(S-01)は後の PR で置き換える
+// 地図を全画面の土台に置き、画面は状態で切り替えて地図の上に重ねる(URL のルーティングは使わない)
 export function App() {
+  const [map, setMap] = useState<MlMap | null>(null);
+  const phase = useSessionState((s) => s.phase);
+  const orphan = useSessionState((s) => s.orphan !== null);
+
   return (
-    <main className={styles.screen}>
-      <h1 className={styles.title}>untrodden</h1>
-      <p className={styles.note}>歩いた道を塗っていく散歩アプリ(準備中)</p>
-      <p className={styles.note}>
-        {isStandalone() ? 'ホーム画面から開いています' : 'Safari で開いています'}
-      </p>
-      <UpdatePrompt />
-    </main>
+    <MapContext.Provider value={map}>
+      <main className={styles.app}>
+        <MapView onMap={setMap} />
+        {phase === 'booting' && <Message text="読み込んでいます…" />}
+        {phase === 'error' && <ErrorView />}
+        {phase === 'setup' && <SetupScreen />}
+        {phase === 'home' && !orphan && <HomeScreen />}
+        {phase === 'recording' && <RecordingScreen />}
+        {phase === 'result' && <ResultScreen />}
+        {orphan && phase !== 'recording' && <ResumeDialog />}
+        <Toast />
+        <UpdatePrompt show={phase === 'home' && !orphan} />
+      </main>
+    </MapContext.Provider>
+  );
+}
+
+function Message({ text }: { text: string }) {
+  return (
+    <div className={styles.center} role="status">
+      <p className={styles.card}>{text}</p>
+    </div>
+  );
+}
+
+function ErrorView() {
+  const error = useSessionState((s) => s.error);
+  return (
+    <div className={styles.center} role="alert">
+      <div className={styles.card}>
+        <p>起動できませんでした</p>
+        <p className={styles.note}>{error}</p>
+        <button type="button" className={styles.button} onClick={() => location.reload()}>
+          再読み込み
+        </button>
+      </div>
+    </div>
   );
 }
