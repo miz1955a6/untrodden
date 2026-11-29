@@ -20,8 +20,10 @@
     "dexie": "^4.4.7",
     "flatbush": "^4.9.0",
     "flatqueue": "^3.1.0",
+    "maplibre-gl": "^6.20.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

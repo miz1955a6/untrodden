@@ -1,0 +1,318 @@
+/* 地図の上に重ねる層。地図の操作を妨げないよう、層そのものは触れないようにする */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  /* 下は地図の出典(右下)と重ならないように空ける */
+  padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    calc(36px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+.layer > * {
+  pointer-events: auto;
+}
+
+.top,
+.bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card {
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 12%);
+}
+
+.cardButton {
+  composes: card;
+  width: 100%;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.bigNumber {
+  font-size: 34px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.detail {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.primary {
+  min-height: 56px;
+  width: 100%;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
+}
+
+.primary:disabled {
+  opacity: 0.5;
+}
+
+.secondary {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #c9c4b8;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 16px;
+}
+
+.textButton {
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  text-decoration: underline;
+}
+
+.round {
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 20px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  align-self: flex-end;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* ---- S-06 初回設定 ---- */
+
+.sheet {
+  composes: card;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 16px;
+}
+
+.step {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sheet h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.sheet p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.sheetActions {
+  display: flex;
+  gap: 8px;
+}
+
+.sheetActions > .primary {
+  flex: 1;
+}
+
+.choices {
+  display: flex;
+  gap: 8px;
+}
+
+.choice {
+  composes: secondary;
+  flex: 1;
+}
+
+.choice[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.pin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  font-size: 28px;
+  line-height: 1;
+  text-align: center;
+}
+
+/* ---- S-02 記録中 ---- */
+
+.recBar {
+  composes: card;
+  display: grid;
+  grid-template-columns: auto 1fr 1fr 1fr;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.recDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #d93025;
+  animation: blink 1.2s ease-in-out infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.recValue {
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.recLabel {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.recNote {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.powerSave {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  background: #000;
+  color: #f2f2f2;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+}
+
+.powerValue {
+  font-size: 56px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.powerLabel {
+  display: block;
+  color: #9a9a9a;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.busy {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  background: rgb(244 241 234 / 70%);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+/* ---- S-03 結果 ---- */
+
+.result {
+  composes: card;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+
+.result h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.milestone {
+  margin: 0;
+  color: var(--accent);
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.streets {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* ---- 起動時 ---- */
+
+.center {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  text-align: center;
+}

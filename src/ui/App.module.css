@@ -1,24 +1,40 @@
-.screen {
+.app {
+  position: relative;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right))
-    env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left));
+  overflow: hidden;
+}
+
+.center {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
   text-align: center;
 }
 
-.title {
+.card {
   margin: 0;
-  font-size: 28px;
-  letter-spacing: 0.02em;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 12%);
+  line-height: 1.6;
 }
 
 .note {
-  margin: 0;
+  margin: 4px 0 12px;
   color: var(--muted);
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: 13px;
+}
+
+.button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 16px;
 }

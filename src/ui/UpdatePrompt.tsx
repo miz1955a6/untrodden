@@ -1,14 +1,14 @@
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import styles from './UpdatePrompt.module.css';
 
-// B-05「新しい版があります」。記録中は出さない条件は、記録の画面を作るときに足す(F-09)
-export function UpdatePrompt() {
+// B-05「新しい版があります」。更新の確認は常に行い、出すのは S-01 のときだけ(F-09)
+export function UpdatePrompt({ show }: { show: boolean }) {
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
   } = useRegisterSW();
 
-  if (!needRefresh) return null;
+  if (!needRefresh || !show) return null;
 
   return (
     <div className={styles.banner} role="status">

@@ -2,7 +2,9 @@
   position: fixed;
   left: max(16px, env(safe-area-inset-left));
   right: max(16px, env(safe-area-inset-right));
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  /* S-01 の「散歩をはじめる」の上に出す */
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
