@@ -29,7 +29,7 @@ describe('Overpass からの取得', () => {
     expect(f.calls[0]!.url).toBe(DEFAULT_OVERPASS_ENDPOINT);
     expect(f.calls[0]!.init.method).toBe('POST');
     const sent = new URLSearchParams(String(f.calls[0]!.init.body));
-    expect(sent.get('data')).toContain('[out:json][timeout:25];');
+    expect(sent.get('data')).toContain('[out:json][timeout:20][maxsize:67108864];');
   });
 
   it('429 と 504 は 5 秒・15 秒空けて 2 回までやり直す', async () => {
@@ -117,7 +117,36 @@ describe('Overpass からの取得', () => {
     await expect(
       fetchTileOsm(TILE, { fetch: hang, sleep: s.sleep, timeoutMs: 10 }),
     ).rejects.toMatchObject({ kind: 'timeout' });
-    expect(REQUEST_TIMEOUT_MS).toBe(35_000);
+    // 混んだサーバーの順番待ち(30 秒台)より長く待つ
+    expect(REQUEST_TIMEOUT_MS).toBe(90_000);
+  });
+
+  it('処理が上限に達したと書かれた 200 の応答は、途中までなので混雑としてやり直す', async () => {
+    const partial =
+      '{"elements":[{"type":"node","id":1,"lat":0,"lon":0}],\n"remark": "runtime error: Query timed out in \\"query\\" at line 3 after 21 seconds."}';
+    const bodies = [partial, '{"elements":[]}'];
+    let i = 0;
+    const fn = (async () =>
+      new Response(bodies[Math.min(i++, bodies.length - 1)], {
+        status: 200,
+      })) as unknown as typeof fetch;
+    const s = fakeSleep();
+    const body = await fetchTileOsm(TILE, { fetch: fn, sleep: s.sleep });
+    expect(new TextDecoder().decode(body)).toBe('{"elements":[]}');
+    expect(i).toBe(2);
+    expect(s.waits).toEqual([RETRY_DELAYS_MS[0]]);
+
+    i = 0;
+    const always = (async () => new Response(partial, { status: 200 })) as unknown as typeof fetch;
+    await expect(fetchTileOsm(TILE, { fetch: always, sleep: s.sleep })).rejects.toMatchObject({
+      kind: 'busy',
+    });
+  });
+
+  it('runtime error でない remark は、そのまま受け取る', async () => {
+    const ok = '{"elements":[],"remark":"note"}';
+    const fn = (async () => new Response(ok, { status: 200 })) as unknown as typeof fetch;
+    expect(new TextDecoder().decode(await fetchTileOsm(TILE, { fetch: fn }))).toBe(ok);
   });
 
   it('宛先を差し替えられる', async () => {

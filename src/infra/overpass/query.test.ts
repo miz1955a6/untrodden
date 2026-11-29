@@ -11,7 +11,8 @@ describe('Overpass の問い合わせ', () => {
 
   it('タイルに掛かる道、その点、点を共有する道の順に取り出す', () => {
     const lines = buildTileQuery('15/16384/16383').split('\n');
-    expect(lines[0]).toBe('[out:json][timeout:25];');
+    // 時間とメモリの上限を小さく宣言する(混雑時に受け付けられやすくする)
+    expect(lines[0]).toBe('[out:json][timeout:20][maxsize:67108864];');
     expect(lines.slice(2)).toEqual([
       'node(w.w)->.n;',
       `way(bn.n)${WALKABLE_FILTER}->.x;`,

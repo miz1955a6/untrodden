@@ -6,18 +6,24 @@ export const DEFAULT_OVERPASS_ENDPOINT = 'https://overpass-api.de/api/interprete
 
 /**
  * 最初の宛先が混んでいるときや応答しないときに、やり直しで使う公開インスタンス。
- * 1 回の取得の中で、やり直すたびに次の宛先へ回す
+ * 1 回の取得の中で、やり直すたびに次の宛先へ回す。
+ * 2026-11 の実測で、overpass.kumi.systems と overpass.private.coffee がどちらも応答しないときに、
+ * maps.mail.ru は数秒で返した。そのため 2 回目を maps.mail.ru にし、kumi.systems は外した
  */
 export const FALLBACK_OVERPASS_ENDPOINTS = [
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
 ] as const;
 
 /**
  * 問い合わせに書くサーバー側の時間上限(秒)。
- * Overpass は宣言が短い問い合わせほど混雑時でも受け付けやすいので、1 タイル分に足りる短さにする
+ * Overpass は宣言した時間上限とメモリ上限が小さい問い合わせほど、混雑時でも受け付けやすい。
+ * 東京の密集地の 1 タイル(応答 約 420KB)でも、サーバーでの処理は 15 秒以内に終わった(2026-11 実測)
  */
-export const QUERY_TIMEOUT_S = 25;
+export const QUERY_TIMEOUT_S = 20;
+
+/** 問い合わせに書くサーバー側のメモリ上限(バイト)。既定の 512MB より小さく宣言して受け付けられやすくする */
+export const QUERY_MAXSIZE_BYTES = 64 * 1024 * 1024;
 
 /** 歩ける道の条件。core/road/split の isWalkable と同じ条件にする */
 export const WALKABLE_FILTER =
@@ -33,7 +39,7 @@ export function buildTileQuery(tileId: string): string {
   const b = expandBounds(tileBounds(parseTileId(tileId)), QUERY_MARGIN_M);
   const bbox = [b.south, b.west, b.north, b.east].map((v) => v.toFixed(5)).join(',');
   return [
-    `[out:json][timeout:${QUERY_TIMEOUT_S}];`,
+    `[out:json][timeout:${QUERY_TIMEOUT_S}][maxsize:${QUERY_MAXSIZE_BYTES}];`,
     `way${WALKABLE_FILTER}(${bbox})->.w;`,
     'node(w.w)->.n;',
     `way(bn.n)${WALKABLE_FILTER}->.x;`,
