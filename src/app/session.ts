@@ -5,9 +5,18 @@ import type { StoreApi } from 'zustand/vanilla';
 import type { LngLat } from '../core/geo/haversine';
 import { haversineM } from '../core/geo/haversine';
 import type { Settings } from '../core/model';
+import { tileId, tilesForCircle } from '../core/tiles/tiles';
 import type { Fix, LocationSource } from '../infra/location/types';
+import type { StoragePort } from '../infra/storage';
 import type { WakeLockPort } from '../infra/wakeLock';
-import type { HomeSummary, Stats, TileId, WalkResult } from '../worker/engine.api';
+import type {
+  HomeSummary,
+  ImportedWalk,
+  ImportResult,
+  Stats,
+  TileId,
+  WalkResult,
+} from '../worker/engine.api';
 import { ENGINE_API_VERSION } from '../worker/engine.api';
 import type { EngineClient } from './engineClient';
 import type { RecState } from './recording/reducer';
@@ -17,7 +26,7 @@ import { Recorder } from './recording/recorder';
 import type { QuotaStore, RoadFetchEvent } from './roads/roadFetcher';
 import { RoadFetcher } from './roads/roadFetcher';
 
-export type { HomeSummary, Stats, WalkResult, RecState, Fix, LngLat };
+export type { HomeSummary, Stats, WalkResult, RecState, Fix, LngLat, ImportedWalk, ImportResult };
 
 export type Phase = 'booting' | 'error' | 'setup' | 'home' | 'recording' | 'result';
 
@@ -59,6 +68,8 @@ export interface SessionState {
   /** 記録中のまま残った散歩(D-01) */
   orphan: { walkId: string; lastSeq: number; lastPart: number } | null;
   result: WalkResult | null;
+  /** 塗り直しの進捗(読み込みと「塗りをすべて計算し直す」)。していなければ null */
+  recompute: { done: number; total: number } | null;
   /** 履歴の詳細で強調する区間(その散歩で新しく塗った区間) */
   highlight: string[] | null;
   /** T-01。id が変わるたびに 2 秒出す */
@@ -73,6 +84,7 @@ export interface SessionDeps {
   /** 現在地を 1 回取る(初回設定) */
   locate: () => Promise<Fix>;
   quota?: QuotaStore;
+  storage?: StoragePort;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   every?: (ms: number, fn: () => void) => () => void;
@@ -99,6 +111,7 @@ export function initialSession(): SessionState {
     recording: null,
     orphan: null,
     result: null,
+    recompute: null,
     highlight: null,
     toast: null,
   };
@@ -421,6 +434,104 @@ export class Session {
     await this.refreshStats();
     this.toast('散歩を削除しました');
     return true;
+  }
+
+  // ---- 設定とデータ(S-05) ----
+
+  private async withRecompute<T>(
+    f: (onProgress: (done: number, total: number) => void) => Promise<T>,
+  ) {
+    this.set({ recompute: { done: 0, total: 0 } });
+    try {
+      return await f((done, total) => this.set({ recompute: { done, total } }));
+    } finally {
+      this.set({ recompute: null });
+      this.bump('progressVersion');
+      await this.refreshStats();
+    }
+  }
+
+  /**
+   * GPX やバックアップの散歩を加える。足りないタイルは取りに行く。
+   * GPX を 1 件だけ加えたときは S-03 を出す。失敗したら知らせて null
+   */
+  async importWalks(
+    items: ImportedWalk[],
+    mode: 'add' | 'replace',
+    settings?: Partial<Settings>,
+  ): Promise<ImportResult | null> {
+    let res: ImportResult;
+    try {
+      res = await this.withRecompute(() => this.deps.engine.importWalks(items, mode, settings));
+    } catch (e) {
+      this.toast(`読み込めませんでした(${message(e)})`);
+      return null;
+    }
+    this.bump('roadsVersion');
+    if (mode === 'replace' && settings?.home && settings.radiusM) {
+      await this.setHome(settings.home, settings.radiusM);
+    } else {
+      await this.refreshHome();
+    }
+    if (res.missingTiles.length > 0) void this.requestTiles(res.missingTiles);
+    const gpxOnly = mode === 'add' && items.every((it) => it.source === 'gpx');
+    if (res.result && gpxOnly && this.state.phase === 'home') {
+      this.set({ phase: 'result', result: res.result });
+    }
+    return res;
+  }
+
+  /** 塗りのしきい値を変えて塗り直す */
+  async setWalkedThreshold(threshold: number): Promise<void> {
+    try {
+      await this.withRecompute(() =>
+        this.deps.engine.updateSettings({ walkedThreshold: threshold }),
+      );
+      this.toast('塗りを計算し直しました');
+    } catch (e) {
+      this.toast(`変えられませんでした(${message(e)})`);
+    }
+  }
+
+  /** 「塗りをすべて計算し直す」 */
+  async recomputeAll(): Promise<void> {
+    try {
+      await this.withRecompute((p) => this.deps.engine.recomputeAll(p));
+      this.toast('塗りを計算し直しました');
+    } catch (e) {
+      this.toast(`計算し直せませんでした(${message(e)})`);
+    }
+  }
+
+  /** バックアップを書き出した日時を残す(B-07 の判定) */
+  async markExported(at: number): Promise<void> {
+    try {
+      await this.deps.engine.updateSettings({ lastExportedAt: at });
+    } catch {
+      // 残せなくても書き出しは済んでいる
+    }
+  }
+
+  /** 近所の道路データを取り直す(道が変わっていれば engine が塗り直す) */
+  refetchNeighborhood(): Promise<void> {
+    const home = this.state.home;
+    if (!home) return Promise.resolve();
+    const ids = tilesForCircle(home.home, home.radiusM).map(tileId);
+    const r = this.state.roads;
+    this.set({ roads: { ...r, failed: 0 } });
+    return this.requestTiles(ids);
+  }
+
+  storageUsage(): Promise<number | null> {
+    return this.deps.storage?.usage() ?? Promise.resolve(null);
+  }
+
+  storagePersisted(): Promise<boolean | null> {
+    return this.deps.storage?.persisted() ?? Promise.resolve(null);
+  }
+
+  persistStorage(): Promise<boolean> {
+    return this.deps.storage?.persist() ?? Promise.resolve(false);
   }
 
   /** S-03 を閉じる */

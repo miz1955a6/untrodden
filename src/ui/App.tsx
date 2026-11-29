@@ -29,6 +29,7 @@ export function App() {
         {phase === 'recording' && <RecordingScreen />}
         {phase === 'result' && <ResultScreen />}
         {orphan && phase !== 'recording' && <ResumeDialog />}
+        <Recomputing />
         <Toast />
         <UpdatePrompt show={phase === 'home' && !orphan} />
       </main>
@@ -55,6 +56,19 @@ function ErrorView() {
           再読み込み
         </button>
       </div>
+    </div>
+  );
+}
+
+/** 読み込みと塗り直しの進捗。終わるまで操作を止める */
+function Recomputing() {
+  const r = useSessionState((s) => s.recompute);
+  if (!r) return null;
+  return (
+    <div className={`${styles.center} ${styles.blocking}`} role="status">
+      <p className={styles.card}>
+        塗りを作り直しています{r.total > 0 && ` ${r.done} / ${r.total}`}
+      </p>
     </div>
   );
 }
