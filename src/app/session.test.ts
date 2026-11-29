@@ -280,3 +280,40 @@ describe('記録中のまま残った散歩(D-01)', () => {
     expect(s.session.state.orphan).toBeNull();
   });
 });
+
+describe('履歴と削除(S-04・D-02)', () => {
+  async function walked() {
+    const s = await ready();
+    await s.session.start();
+    await s.feed(alongFirstStreet());
+    await s.session.finish();
+    return s;
+  }
+
+  it('結果の画面で破棄すると、塗りが戻って地図へ戻る', async () => {
+    const s = await walked();
+    const walkId = s.session.state.result!.walkId;
+    const version = s.session.state.progressVersion;
+    expect(await s.session.deleteWalk(walkId)).toBe(true);
+    const st = s.session.state;
+    expect(st.phase).toBe('home');
+    expect(st.result).toBeNull();
+    expect(st.progressVersion).toBe(version + 1);
+    expect(st.stats!.percent).toBe(0);
+    expect(st.toast!.text).toBe('散歩を削除しました');
+    expect((await s.db.walks.get(walkId))!.deletedAt).toBeDefined();
+    expect(await s.db.trackPoints.where('walkId').equals(walkId).count()).toBe(0);
+  });
+
+  it('詳細で強調した区間は削除で消える。無い散歩は消せず知らせる', async () => {
+    const s = await walked();
+    s.session.closeResult();
+    s.session.highlightWalk(['101:1-2']);
+    expect(s.session.state.highlight).toEqual(['101:1-2']);
+    expect(await s.session.deleteWalk('missing')).toBe(false);
+    expect(s.session.state.toast!.text).toMatch(/削除できませんでした/);
+    expect(s.session.state.highlight).toEqual(['101:1-2']);
+    s.session.highlightWalk(null);
+    expect(s.session.state.highlight).toBeNull();
+  });
+});

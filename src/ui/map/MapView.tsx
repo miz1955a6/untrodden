@@ -37,7 +37,7 @@ export function MapView({ onMap }: { onMap: (map: MlMap | null) => void }) {
   const track = useSessionState((s) => s.recording?.track ?? null);
   const fix = useSessionState((s) => s.recording?.lastFix ?? null);
   const today = useSessionState(
-    (s) => s.result?.newSegmentIds ?? s.recording?.newSegmentIds ?? NO_IDS,
+    (s) => s.highlight ?? s.result?.newSegmentIds ?? s.recording?.newSegmentIds ?? NO_IDS,
   );
 
   // 地図を作る(1 回だけ)

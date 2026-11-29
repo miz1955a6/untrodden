@@ -316,3 +316,82 @@
   padding: 16px;
   text-align: center;
 }
+
+.danger {
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: #c5221f;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* ---- シート(S-04) ---- */
+
+.full {
+  max-height: 72vh;
+}
+
+.half {
+  max-height: 45vh;
+}
+
+.sheetHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.month {
+  margin: 12px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 4px;
+  border: none;
+  border-bottom: 1px solid #ebe7de;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.listItem > span:first-child {
+  flex: 1;
+}
+
+.tag {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #e6eef4;
+  font-size: 11px;
+}
+
+.row > .primary {
+  flex: 1;
+  width: auto;
+}

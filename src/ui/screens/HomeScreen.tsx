@@ -6,6 +6,7 @@ import { useMap } from '../map/MapContext';
 import { Banner } from '../parts/Banner';
 import { useSession, useSessionState } from '../session';
 import { formatKm, formatPercent } from '../format';
+import { HistorySheet } from './HistorySheet';
 import { isStandalone } from '../standalone';
 import styles from './screens.module.css';
 
@@ -28,6 +29,7 @@ export function HomeScreen() {
   const home = useSessionState((s) => s.home);
   const roads = useSessionState((s) => s.roads);
   const [open, setOpen] = useState(false);
+  const [sheet, setSheet] = useState<'history' | null>(null);
   const [installHint, setInstallHint] = useState(
     () => !isStandalone() && !installHintClosedRecently(),
   );
@@ -60,6 +62,15 @@ export function HomeScreen() {
 
   const neverWalked =
     stats !== null && stats.walkedLengthM === 0 && stats.outside.walkedSegments === 0;
+
+  if (sheet === 'history') {
+    return (
+      <div className={styles.layer} data-testid="history">
+        <div />
+        <HistorySheet onClose={() => setSheet(null)} />
+      </div>
+    );
+  }
 
   return (
     <div className={styles.layer} data-testid="home">
@@ -124,9 +135,14 @@ export function HomeScreen() {
             ⤢
           </button>
         </div>
-        <button type="button" className={styles.primary} onClick={() => void session.start()}>
-          散歩をはじめる
-        </button>
+        <div className={styles.row}>
+          <button type="button" className={styles.secondary} onClick={() => setSheet('history')}>
+            履歴
+          </button>
+          <button type="button" className={styles.primary} onClick={() => void session.start()}>
+            散歩をはじめる
+          </button>
+        </div>
       </div>
     </div>
   );

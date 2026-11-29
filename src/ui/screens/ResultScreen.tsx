@@ -1,17 +1,15 @@
 // S-03 散歩の結果。散歩はこの画面を出した時点で保存済み
 import { useEffect, useState } from 'react';
-import type { LngLat } from '../../core/geo/haversine';
-import type { Walk } from '../../core/model';
-import { pointsOf } from '../../infra/db/db';
-import { boundsOf, EMPTY, setSource, trackLines } from '../map/geojson';
-import { useMap } from '../map/MapContext';
+import { useWalkTrack } from '../map/useWalkTrack';
 import { prefersReducedMotion } from '../parts/useNow';
-import { useDb, useSession, useSessionState } from '../session';
+import { useSession, useSessionState } from '../session';
+import { DeleteWalkDialog } from './DeleteWalkDialog';
 import { formatDuration, formatKm, formatPercent } from '../format';
 import styles from './screens.module.css';
 
 const COUNT_UP_MS = 1_500;
 const MAX_STREETS = 3;
+const RESULT_PADDING = { top: 80, bottom: 320, left: 40, right: 40 };
 
 /** 踏破率を散歩前から散歩後へ動かす(「動きを減らす」なら最後の値だけ) */
 function useCountUp(from: number | null, to: number | null): number | null {
@@ -33,38 +31,10 @@ function useCountUp(from: number | null, to: number | null): number | null {
 
 export function ResultScreen() {
   const session = useSession();
-  const db = useDb();
-  const map = useMap();
   const result = useSessionState((s) => s.result);
-  const [walk, setWalk] = useState<Walk | null>(null);
-
   // 今日の軌跡を地図に出し、全体が収まるように寄せる
-  const walkId = result?.walkId;
-  useEffect(() => {
-    if (!walkId) return;
-    let alive = true;
-    void (async () => {
-      const [w, points] = await Promise.all([db.walks.get(walkId), pointsOf(db, walkId)]);
-      if (!alive) return;
-      setWalk(w ?? null);
-      if (!map) return;
-      const parts: LngLat[][] = [];
-      let part: number | null = null;
-      for (const p of points) {
-        if (p.part !== part) parts.push([]);
-        parts[parts.length - 1]!.push(p.lngLat);
-        part = p.part;
-      }
-      setSource(map, 'track', trackLines(parts));
-      const b = boundsOf(points.map((p) => p.lngLat));
-      if (b)
-        map.fitBounds(b, { padding: { top: 80, bottom: 320, left: 40, right: 40 }, maxZoom: 17 });
-    })();
-    return () => {
-      alive = false;
-      if (map) setSource(map, 'track', EMPTY);
-    };
-  }, [db, map, walkId]);
+  const { walk } = useWalkTrack(result?.walkId, RESULT_PADDING);
+  const [confirming, setConfirming] = useState(false);
 
   const percent = useCountUp(result?.percentBefore ?? null, result?.percentAfter ?? null);
   if (!result) return null;
@@ -120,7 +90,13 @@ export function ResultScreen() {
         <button type="button" className={styles.primary} onClick={() => session.closeResult()}>
           閉じる
         </button>
+        <button type="button" className={styles.textButton} onClick={() => setConfirming(true)}>
+          この散歩を破棄
+        </button>
       </section>
+      {confirming && (
+        <DeleteWalkDialog walkId={result.walkId} onClose={() => setConfirming(false)} />
+      )}
     </div>
   );
 }

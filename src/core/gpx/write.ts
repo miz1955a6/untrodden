@@ -1,0 +1,45 @@
+// GPX 1.1 で 1 つの散歩を書き出す(S-04「GPX で書き出す」)。続き番号ごとに trkseg を分ける
+import type { TrackPoint, Walk } from '../model';
+
+const esc = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const iso = (t: number) => new Date(t).toISOString();
+
+export function walkToGpx(walk: Walk, points: readonly TrackPoint[]): string {
+  const parts = new Map<number, TrackPoint[]>();
+  for (const p of [...points].sort((a, b) => a.seq - b.seq)) {
+    const list = parts.get(p.part);
+    if (list) list.push(p);
+    else parts.set(p.part, [p]);
+  }
+  const name = walk.gpxName ?? `散歩 ${iso(walk.startedAt)}`;
+  const segs = [...parts.values()].map((pts) =>
+    [
+      '    <trkseg>',
+      ...pts.map(
+        (p) =>
+          `      <trkpt lat="${p.lngLat[1].toFixed(7)}" lon="${p.lngLat[0].toFixed(7)}"><time>${iso(p.t)}</time></trkpt>`,
+      ),
+      '    </trkseg>',
+    ].join('\n'),
+  );
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<gpx version="1.1" creator="untrodden" xmlns="http://www.topografix.com/GPX/1/1">',
+    `  <metadata><time>${iso(walk.startedAt)}</time></metadata>`,
+    '  <trk>',
+    `    <name>${esc(name)}</name>`,
+    ...segs,
+    '  </trk>',
+    '</gpx>',
+    '',
+  ].join('\n');
+}
+
+/** 書き出すファイルの名前(例: untrodden-2026-11-29-0702.gpx。日時は端末の時刻) */
+export function gpxFileName(startedAt: number): string {
+  const d = new Date(startedAt);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `untrodden-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.gpx`;
+}

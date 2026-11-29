@@ -59,6 +59,8 @@ export interface SessionState {
   /** 記録中のまま残った散歩(D-01) */
   orphan: { walkId: string; lastSeq: number; lastPart: number } | null;
   result: WalkResult | null;
+  /** 履歴の詳細で強調する区間(その散歩で新しく塗った区間) */
+  highlight: string[] | null;
   /** T-01。id が変わるたびに 2 秒出す */
   toast: { id: number; text: string } | null;
 }
@@ -97,6 +99,7 @@ export function initialSession(): SessionState {
     recording: null,
     orphan: null,
     result: null,
+    highlight: null,
     toast: null,
   };
 }
@@ -395,6 +398,29 @@ export class Session {
     } catch (e) {
       this.toast(`保存できませんでした。もう一度終了してください(${message(e)})`);
     }
+  }
+
+  // ---- 履歴(S-04)と削除(D-02) ----
+
+  /** 履歴の詳細で、その散歩が塗った区間を強調する(null で戻す) */
+  highlightWalk(segmentIds: string[] | null): void {
+    this.set({ highlight: segmentIds });
+  }
+
+  /** 散歩を消して塗りを計算し直す。結果の画面で消したら地図へ戻る */
+  async deleteWalk(walkId: string): Promise<boolean> {
+    try {
+      await this.deps.engine.deleteWalk(walkId);
+    } catch (e) {
+      this.toast(`削除できませんでした(${message(e)})`);
+      return false;
+    }
+    if (this.state.result?.walkId === walkId) this.closeResult();
+    this.set({ highlight: null });
+    this.bump('progressVersion');
+    await this.refreshStats();
+    this.toast('散歩を削除しました');
+    return true;
   }
 
   /** S-03 を閉じる */
