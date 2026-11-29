@@ -13,7 +13,7 @@ untrodden の設計と開発の文書です。**このリポジトリにある�
 | [機能設計書](design/functional-spec.md)          | 機能(F-01〜F-09)の振る舞い、データ設計、整合性、状態遷移、構成、拡張の備え |
 | [画面設計書](design/screens.md)                  | 6 画面(S-01〜S-06)と共通部品、文言、地図の表示仕様                         |
 | [塗り判定アルゴリズム仕様書](design/matching.md) | 軌跡を道に当てはめて塗る手順と、すべてのパラメータ                         |
-| [Worker メッセージ仕様書](design/worker-api.md)  | engine が公開する 12 関数、受け渡しの型、エラー、同時実行の規則            |
+| [Worker メッセージ仕様書](design/worker-api.md)  | engine が公開する 13 関数、受け渡しの型、エラー、同時実行の規則            |
 | [外部データ仕様書](design/external-data.md)      | Overpass の問い合わせ、対象にする道、背景地図、出典と利用規則              |
 | [テスト方針書](design/test-policy.md)            | テストの層、確認項目(U / I / R)、実データでの検証、合格の基準              |
 
