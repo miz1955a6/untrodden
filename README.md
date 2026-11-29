@@ -2,7 +2,7 @@
 
 歩いた道を地図上で塗り、近所のまだ歩いていない道を見えるようにする、自分用の散歩 Web アプリ(iPhone 向け PWA)。
 
-**公開先: https://miz1955a6.github.io/untrodden/**(iPhone の Safari で開き、ホーム画面に追加して使います)
+**公開先**: [https://miz1955a6.github.io/untrodden/](https://miz1955a6.github.io/untrodden/)(iPhone の Safari で開き、ホーム画面に追加して使います)
 
 <p align="center">
   <img src="docs/images/demo.gif" width="300" alt="散歩を記録すると歩いた道が塗られ、終了すると結果画面でマスの制覇が出る">
