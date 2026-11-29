@@ -1,0 +1,52 @@
+name: 署名の確認
+
+# コミットと PR 説明に、作成に使ったツールの署名や宣伝文が入っていないことを確かめる(CONTRIBUTING.md)。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+env:
+  # 作成に使ったツールの名前や宣伝文。コミットの作者・コミッター・本文と PR 説明のどこにも入れない
+  PATTERN: 'claude|anthropic|generated (with|by)'
+
+jobs:
+  signature:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: コミットの作者・コミッター・本文
+        env:
+          RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+        run: |
+          # main への最初の push などで before が無いときは、その 1 コミットだけを見る
+          if ! git rev-parse --quiet --verify "${RANGE%%..*}^{commit}" >/dev/null; then RANGE="${RANGE##*..}~1..${RANGE##*..}"; fi
+          bad=0
+          for c in $(git rev-list "$RANGE"); do
+            if git log -1 --format='%an <%ae>%n%cn <%ce>%n%B' "$c" | grep -qiE "$PATTERN"; then
+              bad=1
+              git log -1 --format='::error::%h %an <%ae> | %cn <%ce> | %s' "$c"
+              git log -1 --format='%B' "$c" | grep -inE "$PATTERN" || true
+            fi
+          done
+          if [ "$bad" = 1 ]; then
+            echo "::error::署名を含むコミットがあります。作者を直し、本文から署名行を消してください。"
+            exit 1
+          fi
+          echo "問題なし: $(git rev-list --count "$RANGE") 件"
+      - name: PR 説明
+        if: github.event_name == 'pull_request'
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if printf '%s' "$BODY" | grep -inE "$PATTERN"; then
+            echo "::error::PR 説明に署名や宣伝文があります。その行を消してください。"
+            exit 1
+          fi
+          echo "問題なし"
