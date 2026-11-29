@@ -106,6 +106,7 @@ interface Stats {
   totalLengthM: number; // 近所
   outside: { walkedSegments: number; walkedLengthM: number }; // 近所の外
   newSegmentsThisWeek: number;
+  cells: { conquered: number; total: number } | null; // 近所のマスの制覇(F-10)。近所のタイルが揃うまでは null
 }
 
 interface WalkResult {
@@ -115,6 +116,7 @@ interface WalkResult {
   percentAfter: number | null;
   firstNamedStreets: string[];
   milestone?: number; // 超えた節目(5 の倍数)
+  newCells: string[]; // この散歩で初めて制覇したマスの ID(F-10)。近所のタイルが揃うまでは空
 }
 
 interface Route {
