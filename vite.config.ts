@@ -45,14 +45,14 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     coverage: {
       provider: 'v8',
-      include: ['src/core/**', 'src/worker/**', 'src/infra/db/**'],
+      include: ['src/core/**', 'src/worker/**', 'src/infra/**', 'src/app/**'],
       exclude: [
         'src/**/*.test.ts',
         'src/**/testing/**',
         // Worker の入口は Comlink で公開するだけ。結合テストは engine を直接呼ぶ
         'src/worker/engine.worker.ts',
       ],
-      // core の網羅率は行の 90% 以上(テスト方針書)。worker と db も同じ基準で測る
+      // core の網羅率は行の 90% 以上(テスト方針書)。画面以外の層も同じ基準で測る
       thresholds: { lines: 90 },
     },
   },
