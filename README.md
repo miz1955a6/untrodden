@@ -32,6 +32,10 @@ Node.js は `.nvmrc` の版(22)を使います。
 | `src/app`    | 記録の状態と手順。保存は engine の関数を呼ぶだけ                            |
 | `src/ui`     | 画面と地図。保存データは読むだけ                                            |
 
+## 文書
+
+設計書は [docs/design/](docs/design/) にあります。一覧と、話題ごとにどの文書を正とするかは [docs/README.md](docs/README.md) を見てください。
+
 ## 開発の決まり
 
 ブランチ名やコミットの決まりは [CONTRIBUTING.md](CONTRIBUTING.md)、CI とテストの仕組みは [docs/quality.md](docs/quality.md) にあります。
